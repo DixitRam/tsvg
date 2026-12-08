@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.1
+- Player (web and Flutter): a plain mouse wheel / trackpad scroll over the video no longer zooms it, so a player embedded in a page (or an `<iframe>`) lets the page scroll. Zoom is a trackpad pinch, Ctrl/⌘ + wheel, or a touch pinch; drag still pans while zoomed.
+
 ## 0.14.0
 - Ready to publish: the repository is reorganised and the README rewritten around the problem TSVG solves (why video, why not MP4, what you get, quick start for agents, web and Flutter).
 - Nothing to install up front. `playwright-core` is no longer a dependency: the first command that needs a browser installs it into `~/.cache/tsvg/node`; the first Kokoro `bake` makes its Python venv and downloads the model files into `~/.cache/tsvg`. New `tsvg setup [browser] [voice]` does it ahead of time; `TSVG_NO_INSTALL=1` turns it off, `TSVG_CACHE` moves it. Existing `TSVG_PYTHON` / `TSVG_KOKORO_DIR` setups keep working. Style templates download on first `tsvg new --style` when they are not on disk; the npm package drops from 14.8 MB to 2.4 MB.

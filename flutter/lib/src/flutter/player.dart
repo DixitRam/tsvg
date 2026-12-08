@@ -370,7 +370,8 @@ String _rateStr(double r) => r == r.roundToDouble() ? r.toInt().toString() : r.t
 ///   the left / right side skips ∓10 s, pinch zooms (re-rendered, sharp), a drag
 ///   pans while zoomed.
 /// * Mouse: a click plays / pauses, a double-click toggles fullscreen, moving
-///   over the player shows the controls; the wheel zooms.
+///   over the player shows the controls; pinch or Ctrl/⌘ + wheel zooms (a
+///   plain wheel scrolls the page).
 /// * The controls show while paused and hide 3 s after the last interaction
 ///   while playing. Settings menu: chapters, speed, captions, every document option, layout.
 class TsvgPlayer extends StatefulWidget {
@@ -691,7 +692,9 @@ class _TsvgPlayerState extends State<TsvgPlayer> {
 
   void _onWheel(PointerSignalEvent e) {
     if (e is PointerScrollEvent) {
-      if (e.scrollDelta.dy.abs() < 1) return;
+      // Only Ctrl/⌘ + wheel zooms; a plain wheel belongs to the page or list around the player.
+      final keys = HardwareKeyboard.instance;
+      if (!(keys.isControlPressed || keys.isMetaPressed) || e.scrollDelta.dy.abs() < 0.01) return;
       c.zoomAt(c.zoom * math.exp(-e.scrollDelta.dy / 400), _fromCentre(e.localPosition));
     } else if (e is PointerScaleEvent) {
       c.zoomAt(c.zoom * e.scale, _fromCentre(e.localPosition));

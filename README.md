@@ -95,7 +95,7 @@ No `npm install` needed. Optional parts install themselves on first use into `~/
 **Play one in a web page.**
 
 ```html
-<script src="https://esm.sh/jsr/@panth977/tsvg@0.14.0/dist/tsvg.js?raw"></script>
+<script src="https://esm.sh/jsr/@panth977/tsvg@0.14.1/dist/tsvg.js?raw"></script>
 <div id="v" style="width:960px;aspect-ratio:16/9"></div>
 <script>new TSVGPlayer(document.getElementById('v')).open('my-video.tsvg.zip');</script>
 ```

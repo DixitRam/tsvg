@@ -635,7 +635,7 @@
       track.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); this.seek(this.t + (e.key === 'ArrowLeft' ? -5 : 5)); } });
       // the video surface. Touch: tap shows/hides the controls, double-tap a side skips 10 s.
       // Mouse: click plays/pauses, double-click toggles fullscreen, moving shows the controls.
-      // Wheel / pinch zooms (re-rendered, never blurry); drag pans while zoomed.
+      // Pinch or Ctrl/⌘ + wheel zooms (re-rendered, never blurry); drag pans while zoomed. A plain wheel scrolls the page.
       const surface = this.p; let lastTap = 0, lastX = 0, pan = null, pinch = null; const pts = new Map();
       const inUi = (e) => e.composedPath().some((n) => n.classList && (n.classList.contains('hit') || n.classList.contains('menu') || n.classList.contains('zoomtag')));
       surface.addEventListener('pointerdown', (e) => {
@@ -672,8 +672,10 @@
       };
       surface.addEventListener('pointerup', up); surface.addEventListener('pointercancel', up);
       surface.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && this.playing && !this.p.classList.contains('menu-open')) { clearTimeout(this._hide); this._hide = setTimeout(() => this.showControls(false), 600); } });
+      // Only a pinch (trackpads send it as wheel + ctrlKey) or Ctrl/⌘ + wheel zooms; a plain wheel scrolls
+      // the page, so a player embedded in a long page never traps the scroll.
       this.canvas.addEventListener('wheel', (e) => {
-        if (!e.ctrlKey && Math.abs(e.deltaY) < 1) return;
+        if (!(e.ctrlKey || e.metaKey) || Math.abs(e.deltaY) < 0.01) return;
         e.preventDefault(); const r = this.el.getBoundingClientRect();
         this.zoomAt(this.zoom * Math.exp(-e.deltaY / 400), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
       }, { passive: false });
