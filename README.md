@@ -4,7 +4,7 @@
 
 It was built for AI agents that explain their work as short videos, and for apps that ship tutorials that change every week.
 
-▶ [**Why TSVG** (1½ min, made with TSVG)](https://panth977.github.io/tsvg/apps/playground/?doc=../../examples/why/why.tsvg) · [Style gallery](https://panth977.github.io/tsvg/apps/gallery/) · [Playground](https://panth977.github.io/tsvg/apps/playground/) · [Spec](https://panth977.github.io/tsvg/spec/) · [JSR](https://jsr.io/@panth977/tsvg)
+▶ [**Why TSVG** (2½ min, made with TSVG)](https://panth977.github.io/tsvg/apps/playground/?doc=../../examples/why/why.tsvg) · [Style gallery](https://panth977.github.io/tsvg/apps/gallery/) · [Playground](https://panth977.github.io/tsvg/apps/playground/) · [Spec](https://panth977.github.io/tsvg/spec/) · [JSR](https://jsr.io/@panth977/tsvg)
 
 ## Why
 
