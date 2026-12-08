@@ -1,8 +1,8 @@
 // tsvg live server: `tsvg watch` (live preview that reloads on every save) and `tsvg edit` (visual editor).
 //   startLive({ file, port, mode: 'watch' | 'edit', root, host }) → Promise<{ url, server, close() }>
 // Serves:
-//   /                     → redirect to the page (editor/watch.html or editor/index.html) for the document
-//   /editor/ /web/ /libs/ → this repo's pages, engine and libraries (tsvg:<lib> imports resolve to /libs/)
+//   /                     → redirect to the page (apps/editor/watch.html or apps/editor/index.html) for the document
+//   /apps/ /web/ /libs/  → this repo's pages, engine and libraries (tsvg:<lib> imports resolve to /libs/)
 //   /doc/<path>           → the document and the files next to it (images, voice, clips) with HTTP ranges
 //   /__live/info          → { mode, name } ;  /__live/files → paths next to the document (for "file not in package" checks)
 //   /__live/events        → server-sent events: `change` when the document or a local .tsvgl it imports is saved
@@ -21,7 +21,7 @@ const TYPES = {
   '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2',
   '.tsvg': 'application/xml; charset=utf-8', '.tsvgl': 'application/xml; charset=utf-8', '.tsvgz': 'application/zip', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8',
 };
-const REPO_DIRS = ['editor', 'web', 'libs'];
+const REPO_DIRS = ['apps', 'web', 'libs'];
 
 // local libraries a document imports (relative paths / file paths, not tsvg: jsr: https:), recursively
 function localImports(file, seen = new Set()) {
@@ -83,7 +83,7 @@ export async function startLive({ file, port, mode = 'watch', root, host = '127.
   const docDir = dirname(doc), name = basename(doc);
   port = port == null ? (mode === 'edit' ? 4391 : 4390) : +port;
   const page = mode === 'edit' ? 'index.html' : 'watch.html';
-  const pageUrl = `/editor/${page}?live=1&doc=${encodeURIComponent('/doc/' + name)}`;
+  const pageUrl = `/apps/editor/${page}?live=1&doc=${encodeURIComponent('/doc/' + name)}`;
 
   // ── watching: the document's directory and every local library's directory; editors often save by rename,
   // so watch directories (not the file inode) and filter by name.

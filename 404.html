@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>TSVG · not found</title>
+<script>
+// GitHub Pages: the pages moved to apps/ in 0.14.0 (gallery, playground, editor); old links keep working.
+const m = /^(.*?\/)(gallery|playground|editor)(\/.*)?$/.exec(location.pathname);
+if (m) location.replace(m[1] + 'apps/' + m[2] + (m[3] || '/') + location.search.replace(/([?&]doc=)(\.\.(\/|%2F))(?!\.\.)/i, '$1../$2') + location.hash); // ?doc=../x was relative to the old depth
+</script>
+<p>Not found. <a href="https://github.com/Panth977/tsvg">TSVG on GitHub</a></p>

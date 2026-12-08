@@ -62,7 +62,7 @@ TSVG (Timeseries Scalable Vector Graphics) player as plain scripts. Spec and too
 </script>
 \`\`\`
 `);
-// dist/tsvg-video.zip: the claude.ai skill (upload in Settings → Capabilities → Skills). web-skill/ + references
+// dist/tsvg-video.zip: the claude.ai skill (upload in Settings → Capabilities → Skills). apps/claude-ai-skill/ + references
 // and examples from the Claude Code skills, made artifact-safe (no voice files, no image paths), + the checker.
 const sk = root + 'dist/skill/tsvg-video/'; rmSync(root + 'dist/skill', { recursive: true, force: true });
 const put = (p, data) => { mkdirSync(dirname(sk + p), { recursive: true }); writeFileSync(sk + p, data); };
@@ -70,8 +70,8 @@ const rd = (p) => readFileSync(root + p, 'utf8');
 // the TaskManager themes, copied from tsvg:tech so the skill's inline block never drifts from the library
 const tmThemes = (rd('libs/tech/tech.tsvgl').match(/<theme id="tm(?:-dark)?"[\s\S]*?\/>/g) || []).map((t) => '  ' + t.replace(/\n\s+/g, '\n         ')).join('\n');
 if (!tmThemes.includes('id="tm-dark"')) throw new Error('build-dist: tsvg:tech has no tm / tm-dark themes');
-put('SKILL.md', rd('web-skill/SKILL.md').replaceAll('__VERSION__', NPM).replace('__TM_THEMES__', tmThemes));
-put('scripts/check.mjs', rd('web-skill/scripts/check.mjs'));
+put('SKILL.md', rd('apps/claude-ai-skill/SKILL.md').replaceAll('__VERSION__', NPM).replace('__TM_THEMES__', tmThemes));
+put('scripts/check.mjs', rd('apps/claude-ai-skill/scripts/check.mjs'));
 put('scripts/tsvg-core.js', rd('web/tsvg-core.js'));
 for (const u of Object.keys(files)) if (u.endsWith('.tsvgl')) put('scripts/libs/' + u.slice(base.length), files[u]);
 for (const f of ['story', 'scenes', 'formats']) put(`references/${f}.md`, rd(`skills/tech-explainer/references/${f}.md`));

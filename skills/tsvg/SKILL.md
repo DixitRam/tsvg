@@ -15,11 +15,7 @@ The CLI ships with this plugin. When this skill loads you are told its base dire
 TSVG="node <skill base dir>/../../cli/tsvg.mjs"     # or just `tsvg` if it's on PATH
 ```
 
-One-time setup, before the first `check`/`preview`/`make` (they drive headless Chrome through `playwright-core`):
-
-```sh
-R="<skill base dir>/../.."; [ -d "$R/node_modules/playwright-core" ] || npm install --prefix "$R" --omit=dev
-```
+Nothing to install up front: the first `check`/`preview`/`make` installs `playwright-core` into `~/.cache/tsvg` by itself (once, ~10 MB), and the first `bake` with Kokoro sets up its Python venv and model files there. `$TSVG setup` does both ahead of time.
 It uses the installed Google Chrome. No Chrome? Set `TSVG_CHROME=/path/to/chromium`. Voices need `ffmpeg` and Kokoro (see Narration).
 
 ## First: pick the style
@@ -121,7 +117,7 @@ Common: `fill stroke sw opacity rot scale sx sy shadow="dx dy blur color" clip="
 
 ## claude.ai (web, no CLI)
 
-People on claude.ai can't run the CLI or a server, so the video plays inside an artifact instead: the `tsvg-video` skill (`web-skill/`, built into `dist/tsvg-video.zip` by `npm run build`, uploaded in claude.ai → Settings → Capabilities → Skills) writes the document into a small HTML page that loads the player and the built-in libraries from `cdn.jsdelivr.net/npm/@dixitram/tsvg` (the only scripts an artifact may load; artifacts block every fetch). If a user asks for a video they can view on claude.ai, point them to that skill.
+People on claude.ai can't run the CLI or a server, so the video plays inside an artifact instead: the `tsvg-video` skill (`apps/claude-ai-skill/`, built into `dist/tsvg-video.zip` by `npm run build`, uploaded in claude.ai → Settings → Capabilities → Skills) writes the document into a small HTML page that loads the player and the built-in libraries from `cdn.jsdelivr.net/npm/@dixitram/tsvg` (the only scripts an artifact may load; artifacts block every fetch). If a user asks for a video they can view on claude.ai, point them to that skill.
 
 ## Reference
 In the plugin root: `spec/index.html` (full spec), `libs/` (built-in libraries), `templates/report.tsvg` (tsvg:tech report, theme `tm`; `report-scenes.tsvg` uses tsvg:report; `report-classic.tsvg` is the hand-written one), `examples/demo/demo.tsvg` (every feature), `examples/features/`, `examples/styles/*.tsvg` (62 styles; `catalog.json` describes them). Read the closest style example before writing an unfamiliar kind of scene.

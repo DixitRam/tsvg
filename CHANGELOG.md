@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0
+- Ready to publish: the repository is reorganised and the README rewritten around the problem TSVG solves (why video, why not MP4, what you get, quick start for agents, web and Flutter).
+- Nothing to install up front. `playwright-core` is no longer a dependency: the first command that needs a browser installs it into `~/.cache/tsvg/node`; the first Kokoro `bake` makes its Python venv and downloads the model files into `~/.cache/tsvg`. New `tsvg setup [browser] [voice]` does it ahead of time; `TSVG_NO_INSTALL=1` turns it off, `TSVG_CACHE` moves it. Existing `TSVG_PYTHON` / `TSVG_KOKORO_DIR` setups keep working. Style templates download on first `tsvg new --style` when they are not on disk; the npm package drops from 14.8 MB to 2.4 MB.
+- Layout: the web pages live in `apps/` (`apps/editor`, `apps/playground`, `apps/gallery`, `apps/claude-ai-skill` was `web-skill/`). Old GitHub Pages links (`/gallery/`, `/playground/`, `/editor/`) redirect.
+- `vendor/edit-kit` (230 MB of third-party skills, kept only as reference) is gone; its TSVG ratings moved to `examples/kit/catalog/`, the tables to `docs/edit-kit.md`.
+- Feature guides moved out of the README into `docs/` (`authoring.md`, `tools.md`, `styles.md`, `edit-kit.md`).
+- `scripts/version.mjs <x.y.z>` sets the version in every file that carries it.
+- `tsvg` with no arguments prints every command (it stopped at `pack`).
+- Engine: `renderFrame` returns the texts it drew; code fonts that fail to load fall back to a monospace font. Player: the caption box hides a line the frame already draws (burned-in captions), lighter control scrim.
+
 ## 0.13.1
 - `tsvg:icons`: 700 of the 2104 Lucide icons drew broken (pieces shifted off the icon: `cog`, `box`, `code`, `usb`, `trending-up`, `chevrons-right`, …). The generator joins each icon's paths into one; a later path that opened with a relative `m` then moved from the previous piece's end point instead of from the origin. `scripts/build-icons.mjs` now makes that first moveto absolute; every icon matches Lucide's own SVG in Chrome (0 of 2104 differ). New golden `icons-grid`.
 

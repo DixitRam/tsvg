@@ -1,6 +1,6 @@
 {
   "name": "tsvg",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "description": "TSVG — Timeseries Scalable Vector Graphics: a vector video format with real video controls, languages, audio mixes, themes and layouts.",
   "license": "MIT",
   "bin": {
@@ -11,30 +11,55 @@
     "cli",
     "spec",
     "skills",
-    "dist",
+    "!skills/*/assets",
+    "libs",
+    "apps/editor",
+    "templates",
+    "examples/styles/catalog.json",
     "mod.ts",
+    "deno.json",
     "README.md",
     "LICENSE",
-    "libs",
-    "editor",
-    "templates",
-    "deno.json",
-    "examples/styles",
-    "!examples/styles/voice",
-    "!examples/styles/thumbs",
-    "!examples/styles/catalog"
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node tests/unit.mjs && node cli/tsvg.mjs test",
     "test:update": "node cli/tsvg.mjs test --update",
     "validate": "node cli/tsvg.mjs validate examples/demo/demo.tsvg",
     "pack": "node cli/tsvg.mjs pack examples/demo/demo.tsvg -o dist/demo.tsvg.zip",
-    "playground": "node playground/build.mjs",
+    "playground": "node apps/playground/build.mjs",
     "docs": "node cli/tsvg.mjs serve .",
     "build": "node scripts/build-dist.mjs",
     "try": "node scripts/build-dist.mjs && node scripts/try-dist.mjs"
   },
-  "dependencies": {
+  "peerDependencies": {
     "playwright-core": "^1.56.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright-core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "playwright-core": "^1.56.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Panth977/tsvg.git"
+  },
+  "homepage": "https://panth977.github.io/tsvg/",
+  "keywords": [
+    "video",
+    "svg",
+    "animation",
+    "vector-video",
+    "explainer",
+    "narration",
+    "tts",
+    "flutter",
+    "ai-agents"
+  ],
+  "engines": {
+    "node": ">=20"
   }
 }

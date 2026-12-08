@@ -21,6 +21,7 @@
 //   tsvg export   <file> [-o out.mp4] [--fps 30] [--width 1920] [--layout …] [--lang …] [--mix …] [--captions]
 //   tsvg test     [--update]                     golden frames (tests/cases.json)
 //   tsvg serve    [dir] [--port 4380]            static server for the spec + playground
+//   tsvg setup    [browser] [voice]              install the optional tools now (otherwise on first use, into ~/.cache/tsvg)
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve, relative, extname, basename } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -30,6 +31,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { detectBeats } from './beats.mjs';
+import * as deps from './deps.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -202,11 +204,10 @@ function shrink(entries, doc, xml, src) {
     const SCRIPTS = { gu: [0x0a80, 0x0aff], hi: [0x0900, 0x097f], mr: [0x0900, 0x097f], bn: [0x0980, 0x09ff], ta: [0x0b80, 0x0bff], te: [0x0c00, 0x0c7f], kn: [0x0c80, 0x0cff], ml: [0x0d00, 0x0d7f], pa: [0x0a00, 0x0a7f] };
     for (const l of langs) if (SCRIPTS[l]) { for (let c = SCRIPTS[l][0]; c <= SCRIPTS[l][1]; c++) chars.add(c); chars.add(0x0964); chars.add(0x0965); chars.add(0x200c); chars.add(0x200d); }
     const uni = [...chars].sort((a, b) => a - b).map((c) => c.toString(16)).join(',');
-    const py = process.env.TSVG_PYTHON || join(process.env.HOME, '.cache/explainer-video/py/venv/bin/python');
-    const hasFT = spawnSync(py, ['-c', 'import fontTools'], { encoding: 'utf8' }).status === 0;
+    const py = deps.python(['fontTools'], { install: false }); const hasFT = !!py; // optional: `tsvg setup voice` installs fonttools
     for (const e of entries) {
       if (!/\.(ttf|otf)$/i.test(e.path)) continue;
-      if (!hasFT) { notes.push('fonts not subset (pip install fonttools)'); break; }
+      if (!hasFT) { notes.push('fonts not subset (tsvg setup voice)'); break; }
       const i = join(tmp, 'in' + extname(e.path)), o = join(tmp, 'out' + extname(e.path)); writeFileSync(i, e.data);
       const r = spawnSync(py, ['-m', 'fontTools.subset', i, '--unicodes=' + uni, '--layout-features=*', '--no-hinting', '--notdef-outline', '--name-IDs=*', '--output-file=' + o], { encoding: 'utf8' });
       if (r.status === 0 && existsSync(o)) { const b = readFileSync(o); if (b.length < e.data.length) e.data = new Uint8Array(b); } else notes.push('subset failed: ' + e.path);
@@ -348,14 +349,16 @@ async function make() {
 // new <dir> [--style id | --template report]: a ready-to-edit .tsvg with its files copied in, no baked voices
 async function scaffold() {
   const name = pos[0] || die('usage: tsvg new <dir> [--style <id>] [--template report]');
-  const style = flag('style'); const tplPath = style ? join(ROOT, 'examples/styles', style + '.tsvg') : join(ROOT, 'templates', (flag('template') || 'report') + '.tsvg');
+  const style = flag('style'); const version = JSON.parse(readFileSync(join(ROOT, 'deno.json'), 'utf8')).version;
+  if (style && !/^[\w-]+$/.test(style)) die('no such style: ' + style + ' (see: tsvg styles)');
+  const tplPath = style ? (await deps.styleFile(ROOT, version, style + '.tsvg')) || join(ROOT, 'examples/styles', style + '.tsvg') : join(ROOT, 'templates', (flag('template') || 'report') + '.tsvg');
   if (!existsSync(tplPath)) die('no such ' + (style ? 'style' : 'template') + ': ' + (style || flag('template')) + (style ? ' (see: tsvg styles)' : ''));
   const dir = resolve(name); if (existsSync(dir) && readdirSync(dir).length) die(dir + ' is not empty');
   mkdirSync(dir, { recursive: true });
   let xml = readFileSync(tplPath, 'utf8').replace(/\n?\s*<!-- written by `tsvg bake`[^\n]*-->/, '').replace(/\s*<voices\b[\s\S]*?<\/voices>/, '');
   const from = dirname(tplPath); let n = 0;
   const s0 = await withLibs({ kind: 'file', path: tplPath, dir: from, xml, get: () => null, has: () => false }); const doc = TSVG.parse(s0.xml);
-  for (const p of referenced(doc)) { const f = join(from, p); if (!existsSync(f)) continue; mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), readFileSync(f)); n++; }
+  for (const p of referenced(doc)) { const f = style && !p.includes('..') ? await deps.styleFile(ROOT, version, p) : join(from, p); if (!f || !existsSync(f)) continue; mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), readFileSync(f)); n++; }
   const out = join(dir, basename(dir) + '.tsvg'); writeFileSync(out, xml);
   console.log(`${out}  (${n} files copied from ${style ? 'style ' + style : 'template ' + (flag('template') || 'report')})\nnext: edit it, then  tsvg check ${out}   →   tsvg make ${out}`);
 }
@@ -415,9 +418,9 @@ async function bake() {
   const tmp = join(src.dir, '.tsvg-bake-' + basename(src.path) + '-' + process.pid); mkdirSync(tmp, { recursive: true }); // per run: bakes can run side by side
   const kok = jobs.filter((j) => j.engine === 'kokoro');
   if (kok.length) {
-    const py = process.env.TSVG_PYTHON || join(process.env.HOME, '.cache/explainer-video/py/venv/bin/python');
+    const py = deps.python(['kokoro_onnx', 'soundfile']); const models = await deps.kokoroModels();
     const input = kok.map((j, i) => ({ text: j.text, voice: j.voice, lang: j.lang === 'en' ? 'en-us' : j.lang, speed: 1, out: join(tmp, i + '.wav') }));
-    const r = spawnSync(py, [join(ROOT, 'cli/tts_kokoro.py')], { input: JSON.stringify(input), encoding: 'utf8', maxBuffer: 1 << 26 });
+    const r = spawnSync(py, [join(ROOT, 'cli/tts_kokoro.py')], { input: JSON.stringify(input), encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TSVG_KOKORO_DIR: models } });
     if (r.status !== 0) die('kokoro failed: ' + (r.stderr || '').split('\n').slice(-4).join(' '));
     kok.forEach((j, i) => (j.wav = input[i].out));
   }
@@ -506,7 +509,7 @@ async function vocaSpeak(jobs) {
   await b.close(); return out;
 }
 async function browser(src) {
-  let chromium; try { ({ chromium } = await import('playwright-core')); } catch { die('npm install (playwright-core) first'); }
+  let chromium; try { ({ chromium } = await deps.playwright()); } catch (e) { die(e.message); }
   const exe = process.env.TSVG_CHROME;
   const b = await chromium.launch(exe ? { executablePath: exe } : { channel: 'chrome' }).catch((e) => die('cannot start Chrome (' + e.message.split('\n')[0] + '); set TSVG_CHROME'));
   const page = await b.newPage();
@@ -744,8 +747,9 @@ function serve() {
     const m = /^bytes=(\d*)-(\d*)$/.exec(q.headers.range || ''); // Safari needs ranges for media
     if (m) { const a = m[1] ? +m[1] : body.length - +m[2]; const b = m[1] && m[2] ? Math.min(+m[2], body.length - 1) : body.length - 1; s.writeHead(206, { 'content-type': type, 'accept-ranges': 'bytes', 'content-range': `bytes ${a}-${b}/${body.length}`, 'content-length': b - a + 1 }); return s.end(body.subarray(a, b + 1)); }
     s.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': body.length }); s.end(body);
-  }).listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}/  (spec: /spec/  playground: /playground/)`));
+  }).listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}/  (spec: /spec/  playground: /apps/playground/  gallery: /apps/gallery/)`));
 }
 
-if (!cmds[cmd]) { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 18).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(cmd ? 1 : 0); }
-await cmds[cmd]();
+if (cmd === 'setup') { try { await deps.setup(pos); } catch (e) { die(e.message); } process.exit(0); }
+if (!cmds[cmd]) { const lines = readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n'); console.log(lines.slice(1, lines.findIndex((l, i) => i > 0 && !l.startsWith('//'))).map((l) => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(cmd ? 1 : 0); }
+try { await cmds[cmd](); } catch (e) { if (e && e.tsvg) die(e.message); throw e; }

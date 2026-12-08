@@ -47,7 +47,7 @@
   .ctl{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s;pointer-events:none}
   .show .ctl{opacity:1;visibility:visible;transition:opacity .15s}
   .show .ctl .hit{pointer-events:auto}
-  .scrim{position:absolute;inset:0;background:linear-gradient(#0007,transparent 22%,transparent 62%,#000b)}
+  .scrim{position:absolute;inset:0;background:linear-gradient(#0006,transparent 12%,transparent 76%,#0009)}
   .narrow .scrim{background:#0008}
   .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:clamp(18px,8vw,64px)}
   .mid button{width:56px;height:56px;background:#000a}
@@ -490,7 +490,7 @@
       ctx.setTransform(s, 0, 0, s, ox, oy);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, L.w, L.h); ctx.clip();
       this.drawId = (this.drawId || 0) + 1;
-      try { TSVG.renderFrame(ctx, this.doc, this.t, this.opts, L, this.images); this.err = null; } catch (e) { this.err = e; console.error(e); }
+      try { const fr = TSVG.renderFrame(ctx, this.doc, this.t, this.opts, L, this.images); this.shown = fr && fr.texts ? fr.texts.join('').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') : ''; this.err = null; } catch (e) { this.err = e; console.error(e); }
       for (const v of this.videos || []) if (v.used !== this.drawId && !v.el.paused) v.el.pause(); // clips off screen stop
       ctx.restore();
       this.q('.err').textContent = this.err ? 'render error: ' + this.err.message : '';
@@ -527,9 +527,15 @@
       const ch = this.tl.chapters.filter((c) => c.t <= this.t + 1e-6).pop();
       this.q('.chap').textContent = ch ? '· ' + this.str(ch.label) : '';
       const line = this.cc && this.lines.find((l) => this.t >= l.start && this.t < l.start + l.dur);
-      const cc = this.q('.cc'); const want = line ? line.text : '';
+      const cc = this.q('.cc'); const want = line && !this.burned(line.text) ? line.text : '';
       if (cc.dataset.text !== want) { cc.dataset.text = want; cc.innerHTML = want ? '<span></span>' : ''; if (want) cc.firstChild.textContent = want; }
       this.q('.zoomtag').textContent = 'Zoom ' + this.zoom.toFixed(1) + '× · tap to reset';
+    }
+    // the frame already draws this line (captions burned in by the document): the CC box would cover it
+    burned(text) {
+      const words = String(text).toLowerCase().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]+/gu, '')).filter(Boolean);
+      if (words.length < 3 || !this.shown) return false;
+      return this.shown.includes(words.slice(0, 5).join(''));
     }
     str(v) { return v && v[0] === '@' ? TSVG.value(v, TSVG.makeEnv(this.doc, this.opts, this.doc.layouts[0], 0), this.doc) : v; }
 

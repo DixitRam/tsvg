@@ -100,6 +100,14 @@ const o = { base: pathToFileURL(ROOT + 'tests/x.tsvg').href, libBase: pathToFile
   eq(T.captions(d, {}), 'WEBVTT\n\n00:00:00.500 --> 00:00:02.750\nHello there.\n\n00:00:03.000 --> 00:00:04.000\nBye.\n', 'vtt');
   eq(T.captions(d, {}, 'srt').split('\n').slice(0, 3), ['1', '00:00:00,500 --> 00:00:02,750', 'Hello there.'], 'srt');
 }
+// renderFrame reports the texts it drew (players hide a caption the frame already shows)
+{
+  const d = T.parse('<tsvg><layouts><layout id="l" w="100" h="100"/></layouts><timeline><scene id="a" dur="2"><text text="Hello world"/><text rich="1" text="**rich** one"/><text at="1" text="later"/></scene></timeline></tsvg>');
+  const nop = () => {}; const ctx = new Proxy({ measureText: (t) => ({ width: String(t).length * 10 }), getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }), createLinearGradient: () => ({ addColorStop: nop }) }, { get: (o, k) => (k in o ? o[k] : nop), set: () => true });
+  const fr = T.renderFrame(ctx, d, 0.5, T.defaults(d), d.layouts[0], {});
+  eq(fr && fr.texts, ['Hello world', '**rich** one'], 'renderFrame texts');
+}
+
 // 0.12: syntax="…" turns code into coloured rich markup; static modifiers :first :rest :lo :hi
 {
   eq(T.syntaxMarkup('const x = f("a"); // c', 'ts', true), '[const](#ff7b72) x \\= [f](#d2a8ff)(["a"](#a5d6ff)); [// c](#8b949e)', 'syntax ts');

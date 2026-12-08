@@ -53,7 +53,7 @@
   // symbols, gradients, fns) and document defaults. <r:title text="…"/> expands a component with props.
   // Expansion is static and happens before parse: flatten() turns a document with imports into plain TSVG
   // (packages carry the flattened main.tsvg, so every player plays them). Local components live in <defs>.
-  const PKG = '0.13.1'; // package version: tsvg:<lib> resolves to this release's libs on jsr.io
+  const PKG = '0.14.0'; // package version: tsvg:<lib> resolves to this release's libs on jsr.io
   const HEAD = ['layouts', 'options', 'mixes', 'themes', 'strings', 'defs', 'assets', 'music', 'backdrop', 'overlay'];
   const BUILTIN = new Set(['tsvg', 'layouts', 'layout', 'options', 'option', 'choice', 'mixes', 'mix', 'themes', 'theme', 'strings', 's', 'defs', 'fn', 'symbol', 'linear', 'radial', 'stop', 'clip', 'mask', 'data', 'assets', 'asset', 'font', 'voices', 'voice', 'music', 'backdrop', 'overlay', 'timeline', 'scene', 'say', 'sfx', 'anim', 'keys', 'rect', 'circle', 'ellipse', 'line', 'path', 'text', 'image', 'group', 'use', 'import', 'component', 'prop', 'slot', 'each', 'if']);
   const needsLibs = (xml) => /<(import|component|dict)\b/.test(xml);
@@ -756,8 +756,11 @@
 
   function fontOf(P, doc) {
     const fams = String(P('font', '') || doc.font || '').split(',').map((f) => f.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
-    return (P('italic', 0) ? 'italic ' : '') + P('weight', 400) + ' ' + P('size', 48) + 'px ' + fams.map((f) => "'" + f + "', ").join('') + FONT;
+    return (P('italic', 0) ? 'italic ' : '') + P('weight', 400) + ' ' + P('size', 48) + 'px ' + famList(fams);
   }
+  // a code font that did not load falls back to a monospace one, never to the proportional UI font (columns stay aligned)
+  const MONO = "ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace";
+  function famList(fams) { return fams.map((f) => "'" + f + "', ").join('') + (fams.some((f) => /mono|code|courier|consol/i.test(f)) ? MONO : FONT); }
   function textOf(n, env) {
     const raw = pick(n.a, 'text', env); const t = raw != null && NUMERIC.test(raw) ? raw : String(value(raw, env, env.doc) ?? '');
     if (n.a.syntax == null || n.a.syntax === '' || n.a.syntax === '0') return t;
@@ -857,7 +860,7 @@
   function richLayout(ctx, n, env, P, txt) {
     const doc = env.doc; const size = P('size', 48), lh = P('lh', 1.25), maxw = P('maxw', 0), ls = P('ls', 0), weight = P('weight', 400);
     const fams = String(P('font', '') || doc.font || '').split(',').map((f) => f.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
-    const fontFor = (r) => (r.i || P('italic', 0) ? 'italic ' : '') + (r.b ? Math.max(700, +weight || 0) : weight) + ' ' + (r.code ? size * 0.9 : size) + 'px ' + (r.code ? "'JetBrains Mono', ui-monospace, Menlo, monospace" : fams.map((f) => "'" + f + "', ").join('') + FONT);
+    const fontFor = (r) => (r.i || P('italic', 0) ? 'italic ' : '') + (r.b ? Math.max(700, +weight || 0) : weight) + ' ' + (r.code ? size * 0.9 : size) + 'px ' + (r.code ? "'JetBrains Mono', " + MONO : famList(fams));
     const hasLS = 'letterSpacing' in ctx;
     const measure = (t, r) => { ctx.font = fontFor(r); if (hasLS) ctx.letterSpacing = ls + 'px'; return ctx.measureText(t).width + (hasLS ? 0 : ls * [...t].length); };
     ctx.save();
@@ -886,6 +889,7 @@
   function drawRichText(ctx, n, env, P, fill, stroke, sw, x, y) {
     const doc = env.doc;
     const txt = textOf(n, env); const L = richLayout(ctx, n, env, P, txt); const align = P('align', 'left');
+    if (env.texts) env.texts.push(txt); // what the frame shows (players hide a caption the frame already draws)
     const reveal = P('reveal', 1); let budget = reveal < 1 ? Math.round([...txt].length * reveal) : Infinity;
     const hasLS = 'letterSpacing' in ctx; if (hasLS) ctx.letterSpacing = L.ls + 'px';
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -1148,6 +1152,7 @@
         const rawText = pick(n.a, 'text', env);
         let txt = rawText != null && NUMERIC.test(rawText) ? rawText : String(value(rawText, env, doc) ?? '');
         const reveal = P('reveal', 1); if (reveal < 1) txt = [...txt].slice(0, Math.round([...txt].length * reveal)).join('');
+        if (env.texts) env.texts.push(txt);
         const size = P('size', 48), weight = P('weight', 400), x = P('x', 0), y = P('y', 0);
         const align = P('align', 'left'), maxw = P('maxw', 0), lh = P('lh', 1.25), font = P('font', '');
         ctx.font = fontOf(P, doc);
@@ -1288,7 +1293,7 @@
   // draw the frame at time t; ctx already maps layout units (layout.w × layout.h) to the target
   function renderFrame(ctx, doc, t, opts, layout, images) {
     doc = forOptions(doc, opts);
-    const env = makeEnv(doc, opts, layout, t, images);
+    const env = makeEnv(doc, opts, layout, t, images); env.texts = [];
     ctx.save();
     ctx.fillStyle = paintOf(ctx, env.theme.bg || '#000', env); ctx.fillRect(0, 0, layout.w, layout.h);
     drawNodes(ctx, doc.backdrop, env);
@@ -1304,6 +1309,7 @@
     });
     drawNodes(ctx, doc.overlay, env);
     ctx.restore();
+    return { texts: env.texts };
   }
 
   // ───────────────────────── audio plan ─────────────────────────
