@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.2
+- Web player: the settings (gear) icon drew one tooth bent out of shape; it is now a clean, symmetric gear.
+
 ## 0.14.1
 - Player (web and Flutter): a plain mouse wheel / trackpad scroll over the video no longer zooms it, so a player embedded in a page (or an `<iframe>`) lets the page scroll. Zoom is a trackpad pinch, Ctrl/⌘ + wheel, or a touch pinch; drag still pans while zoomed.
 
