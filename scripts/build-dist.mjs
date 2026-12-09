@@ -10,7 +10,7 @@ const root = new URL('..', import.meta.url).pathname;
 const v = JSON.parse(readFileSync(root + 'deno.json', 'utf8')).version;
 const pkg = /const PKG = '([^']+)'/.exec(readFileSync(root + 'web/tsvg-core.js', 'utf8'))[1];
 if (pkg !== v) { console.error(`web/tsvg-core.js PKG ${pkg} != deno.json ${v}: bump both (tsvg:<lib> imports resolve to jsr.io/@panth977/tsvg/<PKG>/libs/)`); process.exit(1); }
-const NPM = '0.10.1'; // the npm package's own version: bump on every publish (npm never takes a version twice); v = engine
+const NPM = v; // same version as the engine (CI publishes it on every v* tag); pages load @dixitram/tsvg@0 = newest 0.x
 const head = `/*! TSVG ${v} · Timeseries Scalable Vector Graphics · MIT · github.com/Panth977/tsvg */\n`;
 mkdirSync(root + 'dist', { recursive: true });
 
@@ -70,7 +70,7 @@ const rd = (p) => readFileSync(root + p, 'utf8');
 // the TaskManager themes, copied from tsvg:tech so the skill's inline block never drifts from the library
 const tmThemes = (rd('libs/tech/tech.tsvgl').match(/<theme id="tm(?:-dark)?"[\s\S]*?\/>/g) || []).map((t) => '  ' + t.replace(/\n\s+/g, '\n         ')).join('\n');
 if (!tmThemes.includes('id="tm-dark"')) throw new Error('build-dist: tsvg:tech has no tm / tm-dark themes');
-put('SKILL.md', rd('apps/claude-ai-skill/SKILL.md').replaceAll('__VERSION__', NPM).replace('__TM_THEMES__', tmThemes));
+put('SKILL.md', rd('apps/claude-ai-skill/SKILL.md').replaceAll('__VERSION__', NPM.split('.')[0]).replace('__TM_THEMES__', tmThemes));
 put('scripts/check.mjs', rd('apps/claude-ai-skill/scripts/check.mjs'));
 put('scripts/tsvg-core.js', rd('web/tsvg-core.js'));
 for (const u of Object.keys(files)) if (u.endsWith('.tsvgl')) put('scripts/libs/' + u.slice(base.length), files[u]);

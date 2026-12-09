@@ -28,3 +28,8 @@ jobs:
         with: { deno-version: v2.x }
       - run: node scripts/build-dist.mjs
       - run: deno publish --allow-dirty
+      # @dixitram/tsvg (jsdelivr, claude.ai artifacts): same version; skipped until the NPM_TOKEN secret exists
+      - name: npm publish
+        env: { NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' }
+        if: env.NODE_AUTH_TOKEN != ''
+        run: echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > ~/.npmrc && npm publish ./dist --access public

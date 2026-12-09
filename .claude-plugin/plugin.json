@@ -1,6 +1,6 @@
 {
   "name": "tsvg",
-  "version": "0.14.2",
+  "version": "0.14.3",
   "description": "Make videos as TSVG documents (XML that plays live, no rendering or encoding): write, check, preview and pack .tsvg.zip videos with the tsvg CLI; tech-explainer and codebase-explainer styles; the player can voice every line in the browser (Kokoro / tiny-voca). For claude.ai, upload the tsvg-video skill (dist/tsvg-video.zip) and videos play inside artifacts.",
   "author": {
     "name": "Panth977",

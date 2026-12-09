@@ -1,6 +1,6 @@
 // Set the release version everywhere it is written down, then tag it:
 //   node scripts/version.mjs 0.14.0 && git commit -am "0.14.0: …" && git tag v0.14.0 && git push --follow-tags
-// (the v* tag makes CI publish @panth977/tsvg on JSR). The Flutter package and the npm build (@dixitram/tsvg) keep their own versions.
+// (the v* tag makes CI publish @panth977/tsvg on JSR). The npm build (@dixitram/tsvg) takes the same version; the Flutter package keeps its own.
 import { readFileSync, writeFileSync } from 'node:fs';
 const root = new URL('..', import.meta.url).pathname;
 const v = process.argv[2];

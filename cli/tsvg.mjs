@@ -378,7 +378,10 @@ function previewHtml(xml, doc, { pkg }) {
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const engine = pkg
     ? '<script>' + ['tsvg-core.js', 'tsvg-zip.js', 'tsvg-player.js'].map((f) => readFileSync(join(ROOT, 'web', f), 'utf8')).join('\n').replace(/<\/script/gi, '<\\/script') + '</script>'
-    : `<script src="https://esm.sh/jsr/@panth977/tsvg@${version}/dist/tsvg.js?raw"></script>`;
+    // newest 0.x engine, so fixes released after this pack was made still reach it; the engine it was made
+    // with if that one doesn't load
+    : `<script src="https://esm.sh/jsr/@panth977/tsvg@${version.split('.')[0]}/dist/tsvg.js?raw"></script>\n`
+      + `<script>window.TSVGPlayer || document.write('<script src="https://esm.sh/jsr/@panth977/tsvg@${version}/dist/tsvg.js?raw"><\\/script>');</script>`;
   return readFileSync(join(ROOT, 'web/preview.html'), 'utf8')
     .replace('__VERSION__', version).replace('__TITLE__', () => esc(title))
     .replace('<!--TSVG_ENGINE-->', () => engine)
