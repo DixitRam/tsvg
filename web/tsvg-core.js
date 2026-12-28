@@ -644,7 +644,12 @@
     return template(raw, env);
   }
   // attribute variants: x.portrait, size.gu, fill.light … first matching tag wins
+  // (most nodes have none, and this runs for every value of every frame: look once whether an object has any)
+  const VARIANTS = new WeakMap();
   function pick(a, name, env) {
+    let v = VARIANTS.get(a);
+    if (v === undefined) { v = Object.keys(a).some((k) => k.includes('.')); VARIANTS.set(a, v); }
+    if (!v) return a[name];
     for (const tag of env.tags) { const k = name + '.' + tag; if (k in a) return a[k]; }
     return a[name];
   }
