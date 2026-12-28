@@ -129,7 +129,8 @@
     await Promise.all(doc.web.libs.map(async (l) => {
       const u = /^(https?|data|blob):/.test(l.src) ? l.src : url(l.src); let timer;
       const late = new Promise((ok, no) => { timer = setTimeout(() => no(new Error('no answer after ' + LOAD_TIMEOUT / 1000 + ' s')), LOAD_TIMEOUT); });
-      try { libs[l.name] = await Promise.race([import(u), late]); }
+      const again = () => new Promise((r) => setTimeout(r, 700)).then(() => import(u)); // one more try: a CDN can fail for a moment
+      try { libs[l.name] = await Promise.race([import(u).catch(again), late]); }
       catch (e) { throw new Error('line ' + l.line + ' <lib>: cannot load "' + l.name + '" from ' + l.src.slice(0, 200) + ' (' + (e && e.message || e) + '). Libraries need internet.'); }
       finally { clearTimeout(timer); }
     }));
