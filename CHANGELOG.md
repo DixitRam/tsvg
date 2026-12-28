@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15.0 (not released yet)
+## 0.15.0
 - **Web mode** (optional): `<tsvg mode="web">` documents may carry one `<script>` and load ES modules with `<modules><module name src/></modules>`. The script sets shape values (`shape('id').x`), draws on the new `<canvas>` element (Three.js and others) and makes sound (`sound(ac)`). TSVG owns the clock: it calls `seek(t)` before every frame, so a frame is the same played, jumped to and exported. Guide: `docs/web-mode.md`; examples: `examples/web/`.
 - It is off by default. A page allows it with `new TSVGPlayer(el, { web: true })`; elsewhere (playground, gallery, `tsvg edit`, artifacts, pages already shared) the player says "This video needs web mode" and runs nothing. Plain TSVG is unchanged.
 - `tsvg check` reports script errors with their line, unsafe calls (`Math.random()`, timers …), frames that differ when jumped to, empty canvases, and silent or too loud sound. `tsvg export` puts the script's sound in the MP4. New mix bus `script`.

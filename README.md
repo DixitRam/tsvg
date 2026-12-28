@@ -100,7 +100,7 @@ No `npm install` needed. Optional parts install themselves on first use into `~/
 <div id="v" style="width:960px;aspect-ratio:16/9"></div>
 <script>new TSVGPlayer(document.getElementById('v')).open('my-video.tsvg.zip');</script>
 ```
-`@0` always serves the newest 0.x release (esm.sh re-checks every 10 minutes), so fixes reach every page without editing it. Pin an exact version (`@panth977/tsvg@0.14.3`) when a page must never change; pages that cannot fetch (claude.ai artifacts) use `https://cdn.jsdelivr.net/npm/@dixitram/tsvg@0/tsvg.js` the same way.
+`@0` always serves the newest 0.x release (esm.sh re-checks every 10 minutes), so fixes reach every page without editing it. Pin an exact version (`@panth977/tsvg@0.15.0`) when a page must never change; pages that cannot fetch (claude.ai artifacts) use `https://cdn.jsdelivr.net/npm/@dixitram/tsvg@0/tsvg.js` the same way.
 
 Or `import { TSVGPlayer, TSVG, TSVGZip } from "jsr:@panth977/tsvg"` (Deno, bundlers: `npx jsr add @panth977/tsvg`).
 
