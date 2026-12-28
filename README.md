@@ -68,7 +68,8 @@ With a library the same idea gets shorter. An agent writes only the content and 
 - **Libraries.** Package components, themes, fonts and music as a `.tsvgl` library, publish it anywhere (JSR, a URL, a file), import it in one line. Built in: `report`, `tech`, `explainer`, `charts`, `icons` (2,104 Lucide icons), `fx`, `base`.
 - **Real media when you need it.** Pictures, screenshots, video clips, fonts, music and baked voice clips ride along in the package.
 - **One shareable file.** `.tsvg.zip` is a plain zip with an `index.html` inside: unzip it and it plays in any browser. Or hand the zip to the web or Flutter player.
-- **Safe to play.** A document holds no HTML and no JavaScript, so a native engine can play untrusted files.
+- **Safe to play.** A plain TSVG document holds no HTML and no JavaScript, so a native engine can play untrusted files.
+- **JavaScript when you ask for it.** Optional [web mode](docs/web-mode.md) lets a document use GSAP, Three.js (3D) and sound made in code. It is off unless a page allows it, plays only in the web player, and exports to MP4.
 - **Two engines, same frames.** The reference engine in JavaScript (`web/`) and a native Flutter / Dart engine (`flutter/`) draw the same pixels; golden tests keep them in step.
 - **Tools for agents.** `tsvg check` reports errors with line numbers and "did you mean", off-frame and overlapping text. `tsvg preview` writes contact sheets an agent can look at. No browser window, no screen recording.
 
@@ -118,6 +119,7 @@ Add it as a git dependency (`path: flutter`). See [flutter/README.md](flutter/RE
 | --- | --- |
 | [Spec](https://panth977.github.io/tsvg/spec/) ([source](spec/index.html)) | The format: document structure, expressions, nodes, animation, audio, libraries, packages |
 | [docs/authoring.md](docs/authoring.md) | Writing TSVG: libraries, layout and timing without numbers, rich text, transitions, clips, effects, beats |
+| [docs/web-mode.md](docs/web-mode.md) | Web mode: JavaScript in a document (GSAP, Three.js, sound), and how a page allows it |
 | [docs/tools.md](docs/tools.md) | The CLI, live preview, visual editor, captions, packing, voices (Kokoro, tiny-voca, Sarvam) |
 | [docs/styles.md](docs/styles.md) | 62 ready-made styles with thumbnails |
 | [docs/edit-kit.md](docs/edit-kit.md) | 776 kinds of video from a popular MP4 skill bundle, rated against TSVG (69% native) |
@@ -127,7 +129,7 @@ Add it as a git dependency (`path: flutter`). See [flutter/README.md](flutter/RE
 
 | Path | What |
 | --- | --- |
-| [`web/`](web) | Reference engine, no dependencies: `tsvg-core.js` (parser, expressions, renderer, validator), `tsvg-player.js` (player + audio mixer + in-browser voices), `tsvg-zip.js` (packages) |
+| [`web/`](web) | Reference engine, no dependencies: `tsvg-core.js` (parser, expressions, renderer, validator), `tsvg-player.js` (player + audio mixer + in-browser voices), `tsvg-zip.js` (packages), `tsvg-web.js` (optional web mode) |
 | [`flutter/`](flutter) | Flutter / Dart engine and player widget, with an example app |
 | [`cli/`](cli) | The `tsvg` command (`tsvg.mjs`), live server, beat detection, optional-tool installer (`deps.mjs`) |
 | [`libs/`](libs) | Built-in libraries (`tsvg:report`, `tsvg:tech`, …) and their shared fonts and sounds |

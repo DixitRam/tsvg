@@ -76,7 +76,7 @@ put('scripts/tsvg-core.js', rd('web/tsvg-core.js'));
 for (const u of Object.keys(files)) if (u.endsWith('.tsvgl')) put('scripts/libs/' + u.slice(base.length), files[u]);
 for (const f of ['story', 'scenes', 'formats']) put(`references/${f}.md`, rd(`skills/tech-explainer/references/${f}.md`));
 put('references/codebase-scenes.md', rd('skills/codebase-explainer/references/scenes.md'));
-put('references/tsvg.md', '# TSVG language\n\n' + rd('skills/tsvg/SKILL.md').split('## Document skeleton')[1].replace(/^/, '## Document skeleton'));
+put('references/tsvg.md', '# TSVG language\n\n' + rd('skills/tsvg/SKILL.md').split('## Document skeleton')[1].replace(/## Web mode[\s\S]*?(?=\n## )/, '').replace(/^/, '## Document skeleton'));
 const lib = (n) => execFileSync('node', [root + 'cli/tsvg.mjs', 'lib', n], { encoding: 'utf8' });
 put('references/libs.md', '# Built-in libraries (all bundled in tsvg-libs.js)\n\n' + ['tech', 'icons', 'report', 'explainer', 'charts', 'fx'].map((n) => '## tsvg:' + n + '\n\n```\n' + lib(n).trim() + '\n```\n').join('\n'));
 const safe = (x) => x.replace(/<\?xml[^>]*>\s*/, '').replace(/\s*<voices>[\s\S]*?<\/voices>/, '').replace(/src="images\/logos\/(\w)\w*\.png"/g, (m, c) => `glyph="${c.toUpperCase()}"`);

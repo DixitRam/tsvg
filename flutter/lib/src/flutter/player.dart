@@ -14,6 +14,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../core/audio.dart';
+import '../core/js.dart';
 import '../core/model.dart';
 import '../core/render.dart';
 import '../core/source.dart';
@@ -99,6 +100,15 @@ class TsvgPlayerController extends ChangeNotifier {
     pause();
     try {
       final d = parseTsvg(src.xml);
+      if (d.web) {
+        // forget the previous video, so nothing plays behind the message
+        media?.dispose();
+        videos?.dispose();
+        final a = _audio;
+        doc = media = videos = _audio = null;
+        await a?.dispose();
+        throw TsvgWebModeError();
+      }
       final m = await TsvgMedia.load(d, src);
       media?.dispose();
       await _audio?.dispose();
@@ -706,6 +716,14 @@ class _TsvgPlayerState extends State<TsvgPlayer> {
     final body = LayoutBuilder(
       builder: (context, box) {
         _size = box.biggest;
+        if (c.loadError is TsvgWebModeError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text('${c.loadError}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, height: 1.5)),
+            ),
+          );
+        }
         if (c.loadError != null) {
           return Center(
             child: Padding(

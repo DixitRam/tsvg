@@ -16,6 +16,11 @@ class TsvgError implements Exception {
   String toString() => message;
 }
 
+/// The document is in web mode (it contains JavaScript), so this engine cannot play it.
+class TsvgWebModeError extends TsvgError {
+  TsvgWebModeError() : super('This video needs web mode.\nIt contains JavaScript, which only the web player can run.');
+}
+
 final RegExp _jsNum = RegExp(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$');
 final RegExp _jsHex = RegExp(r'^0[xX][0-9a-fA-F]+$');
 

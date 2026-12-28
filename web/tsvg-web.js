@@ -15,12 +15,12 @@
 //   file(id)   the address of an <asset>, for loaders
 //   scene(id)  { id, start, dur, end } in seconds
 //   W, H, layout, options, theme, duration
+//   random()   the same numbers on every run;  random(n): always the same number for the same n (safe inside seek)
 // It may also return
 //   sound(ac)  its sound for the whole video. ac is an OfflineAudioContext as long as the video, where ac time = video time:
 //              connect everything to ac.destination and start it at the second it belongs to. TSVG calls it once, keeps
 //              the result and plays it like any other clip, on its own clock; exports mix in the same result.
 //   dispose()  called before the script runs again.
-//   random()   the same numbers on every run;  random(n): always the same number for the same n (safe inside seek)
 (function (root) {
   'use strict';
   const TSVG = root.TSVG || (typeof require === 'function' ? require('./tsvg-core.js') : null);

@@ -7,7 +7,7 @@ export 'src/core/syntax.dart';
 export 'src/core/canvas.dart';
 export 'src/core/color.dart' show Rgba, cssColor, parseColor, lerpAny, withAlpha;
 export 'src/core/expr.dart' show Env, TsvgCue, TsvgCueHost, Expr, UserFn, compileExpr, compiled, lookup, ease, builtins;
-export 'src/core/js.dart' show TsvgError, toNum, toStr, truthy;
+export 'src/core/js.dart' show TsvgError, TsvgWebModeError, toNum, toStr, truthy;
 export 'src/core/model.dart';
 export 'src/core/path_data.dart';
 export 'src/core/render.dart';

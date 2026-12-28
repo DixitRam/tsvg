@@ -115,9 +115,25 @@ Common: `fill stroke sw opacity rot scale sx sy shadow="dx dy blur color" clip="
 
 **Craft.** One idea per scene. Build elements in with short staggered `anim`s (opacity + a small x/y/scale move) rather than everything at once. Use theme tokens, not raw colours, so light/dark both work. Keep `<backdrop>` subtle. Check both layouts in the contact sheets.
 
+## Web mode: JavaScript, only when plain TSVG can't do it
+
+A document with `mode="web"` can run one `<script>`: GSAP movement, Three.js 3D on a `<canvas>`, sound made in code. Use it when the user asks for it, for real 3D, or for a library by name. Otherwise write plain TSVG. **Tell the user the cost:** it plays only in the web player on a page that allows it (`new TSVGPlayer(el, { web: true })`), not in Flutter, the playground, `tsvg edit` or claude.ai, and CDN libraries need internet. Hand over `$TSVG pack x.tsvg --html out.html` (that page allows it) or an mp4.
+
+```xml
+<tsvg version="0.15" mode="web">
+  <modules><module name="gsap" src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/+esm"/></modules>
+  … <rect id="box" …/> …
+  <script><![CDATA[
+    const tl = modules.gsap.gsap.timeline({ paused: true }).to(shape('box'), { x: 1500, duration: 2, ease: 'elastic.out(1,0.4)' }, scene('intro').start);
+    return { seek(t) { tl.seek(t); } };   // TSVG owns the clock: everything from t, no timers, no Math.random()
+  ]]></script>
+</tsvg>
+```
+Read `docs/web-mode.md` in the plugin root before writing one, and start from the closest of `examples/web/gsap.tsvg`, `three.tsvg`, `sound.tsvg`. Exact library versions only. Only run `check`/`watch`/`export` on web mode files the user trusts: they run the script.
+
 ## claude.ai (web, no CLI)
 
 People on claude.ai can't run the CLI or a server, so the video plays inside an artifact instead: the `tsvg-video` skill (`apps/claude-ai-skill/`, built into `dist/tsvg-video.zip` by `npm run build`, uploaded in claude.ai → Settings → Capabilities → Skills) writes the document into a small HTML page that loads the player and the built-in libraries from `cdn.jsdelivr.net/npm/@dixitram/tsvg` (the only scripts an artifact may load; artifacts block every fetch). If a user asks for a video they can view on claude.ai, point them to that skill.
 
 ## Reference
-In the plugin root: `spec/index.html` (full spec), `libs/` (built-in libraries), `templates/report.tsvg` (tsvg:tech report, theme `tm`; `report-scenes.tsvg` uses tsvg:report; `report-classic.tsvg` is the hand-written one), `examples/demo/demo.tsvg` (every feature), `examples/features/`, `examples/styles/*.tsvg` (62 styles; `catalog.json` describes them). Read the closest style example before writing an unfamiliar kind of scene.
+In the plugin root: `spec/index.html` (full spec), `docs/web-mode.md` (JavaScript in a document), `libs/` (built-in libraries), `templates/report.tsvg` (tsvg:tech report, theme `tm`; `report-scenes.tsvg` uses tsvg:report; `report-classic.tsvg` is the hand-written one), `examples/demo/demo.tsvg` (every feature), `examples/features/`, `examples/styles/*.tsvg` (62 styles; `catalog.json` describes them). Read the closest style example before writing an unfamiliar kind of scene.

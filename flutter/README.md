@@ -172,6 +172,7 @@ On iOS the simulator's unified log has the audio lines: `xcrun simctl spawn <udi
 
 ## Known gaps
 
+- **Web mode** (`<tsvg mode="web">`, JavaScript in the document) plays only in the web player. Here the player shows "This video needs web mode", `controller.loadError` is a `TsvgWebModeError`, and `parseTsvg(xml).web` is true, so an app can check first and offer a link or an MP4.
 - **Audio is approximate**: separate platform players, kept within ~0.15 s of the timeline by resyncing (no
   sample-accurate mixing); no on-device TTS for lines without a recorded clip (they still get captions).
 - **Ogg/Opus on iOS**: AVPlayer on the iOS 18.1 simulator fails every Ogg clip ("Failed to set playerItem");

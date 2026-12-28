@@ -14,6 +14,7 @@ let libs = {}; try { if (TSVG.needsLibs(xml)) libs = await TSVG.loadLibs(xml, o)
 const r = TSVG.validate(xml, Object.assign({}, o, { libs, files: { has: (p) => p.startsWith('lib/') } }));
 const bad = /<voices\b|\bsrc="(?!data:|tsvg:|lib\/)[^"]+"/.exec(xml.replace(/<import\b[^>]*>/g, ''));
 if (bad) r.errors.push('artifacts cannot load files or URLs: ' + bad[0] + ' (use icon=/glyph=, data: images, and narration from say text)');
+if (r.doc && r.doc.web) r.errors.push('mode="web" (JavaScript) does not play in an artifact: write plain TSVG');
 for (const e of r.errors) console.log('ERROR ' + e);
 r.warnings = r.warnings.filter((w) => !/no recorded clip yet/.test(w)); // artifacts speak say text with the browser voice
 for (const w of r.warnings) console.log('WARN  ' + w);

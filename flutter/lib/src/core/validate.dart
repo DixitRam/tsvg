@@ -26,6 +26,7 @@ ValidationResult validate(String xml, {bool Function(String path)? has, int samp
   } on TsvgError catch (e) {
     return ValidationResult(false, [e.message], warnings, null);
   }
+  if (doc.web) return ValidationResult(false, [TsvgWebModeError().message.replaceAll('\n', ' ')], warnings, doc);
   final langOpt = doc.options.where((o) => o.id == 'lang');
   final langs = langOpt.isEmpty ? <String>[] : [for (final c in langOpt.first.choices) c.id];
   for (final m in doc.audio) {

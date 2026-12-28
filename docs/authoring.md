@@ -83,3 +83,7 @@ Clips seek with the timeline, play at the player's speed, sit in layouts, take m
 <rect skx="-12"/>  <fx:grain/> <fx:vignette/> <fx:leak/> <fx:scanlines/> <fx:flash at="2"/> <fx:glow>…</fx:glow> <fx:shake at="1">…</fx:shake>
 ```
 [▶ effects + beats demo](https://panth977.github.io/tsvg/apps/playground/?doc=../../examples/fx/fx.tsvg)
+
+## JavaScript, 3D, sound from code
+
+Plain TSVG has none of these. Optional web mode does, in the web player only: [web-mode.md](web-mode.md).

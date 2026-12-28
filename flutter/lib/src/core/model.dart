@@ -184,6 +184,9 @@ class TsvgFnSrc {
 
 class TsvgDoc implements TsvgDataHost {
   String version = tsvgVersion;
+
+  /// `<tsvg mode="web">`: the document runs JavaScript, which only the web player can do. See [TsvgWebModeError].
+  bool web = false;
   String title = '';
   String font = '';
   final List<TsvgLayout> layouts = [];
@@ -443,6 +446,7 @@ TsvgDoc parseTsvg(String xml) {
 
   final doc = TsvgDoc()
     ..version = r.attrs['version'] ?? tsvgVersion
+    ..web = r.attrs['mode'] == 'web'
     ..title = r.attrs['title'] ?? ''
     ..font = r.attrs['font'] ?? '';
 

@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 
 import '../core/canvas.dart';
 import '../core/color.dart';
+import '../core/js.dart';
 import '../core/model.dart';
 import '../core/path_data.dart';
 import '../core/render.dart';
@@ -592,6 +593,7 @@ Object? paintTsvgFrame(
   canvas.clipRect(Rect.fromLTWH(0, 0, layout.w, layout.h));
   Object? err;
   try {
+    if (doc.web) throw TsvgWebModeError(); // half a picture would look like a broken video
     renderFrame(FlutterTsvgCanvas(canvas, media, videos), doc, t, options, layout);
   } catch (e) {
     err = e;
@@ -599,7 +601,7 @@ Object? paintTsvgFrame(
   canvas.restoreToCount(count);
   if (err != null) {
     final tp = TextPainter(
-      text: TextSpan(text: 'render error: $err', style: const TextStyle(color: Color(0xffff4d5a), fontSize: 14)),
+      text: TextSpan(text: err is TsvgWebModeError ? '$err' : 'render error: $err', style: const TextStyle(color: Color(0xffff4d5a), fontSize: 14)),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: math.max(10, size.width - 24));
     tp.paint(canvas, const Offset(12, 12));

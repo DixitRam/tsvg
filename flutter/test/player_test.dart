@@ -42,6 +42,23 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   }
 
+  testWidgets('a web mode document shows a message, not half a video, and the next one plays', (tester) async {
+    final c = await mount(tester, const Size(640, 360));
+    final web = '${Directory.current.parent.path}/examples/web/gsap.tsvg';
+    await tester.runAsync(() async => c.load(await openTsvgFile(web)));
+    await tester.pump();
+    expect(find.textContaining('This video needs web mode.'), findsOneWidget);
+    expect(find.textContaining('Cannot open'), findsNothing);
+    expect(c.loadError, isA<TsvgWebModeError>());
+    await c.play();
+    expect(c.playing, isFalse);
+    await tester.runAsync(() async => c.load(await openTsvgFile(demo)));
+    await tester.pump();
+    expect(find.textContaining('web mode'), findsNothing);
+    expect(c.ready, isTrue);
+    await settle(tester, c);
+  });
+
   testWidgets('a tap shows the controls without pausing; they hide 3 s later', (tester) async {
     const phone = Size(390, 260);
     final c = await mount(tester, phone);

@@ -38,6 +38,15 @@ Env envFor(TsvgDoc d, {Map<String, String>? opts, String layout = 'landscape', d
 Object? ev(String src, [Env? env]) => compileExpr(src)(env ?? envFor(mini()));
 
 void main() {
+  test('web mode is recognised, not played', () {
+    const x = '<tsvg mode="web"><timeline><scene id="a" dur="1"/></timeline><script><![CDATA[if (1 < 2) x();]]></script></tsvg>';
+    expect(parseTsvg(x).web, isTrue);
+    expect(parseTsvg(x.replaceFirst(' mode="web"', '')).web, isFalse);
+    final r = validate(x);
+    expect(r.ok, isFalse);
+    expect(r.errors.single, contains('needs web mode'));
+  });
+
   group('expressions', () {
     test('arithmetic and precedence', () {
       expect(ev('1 + 2 * 3'), 7);

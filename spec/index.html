@@ -49,7 +49,8 @@
   <a href="#conf">12. Conformance</a>
   <a href="#libs">13. Libraries</a>
   <a href="#tools">14. Tools</a>
-  <a href="#future">15. Not yet</a>
+  <a href="#web">15. Web mode</a>
+  <a href="#future">16. Not yet</a>
 </aside>
 <main>
 <h1><span>TSVG</span> 0.2.2: Timeseries Scalable Vector Graphics</h1>
@@ -62,7 +63,7 @@
   <li>stays sharp at any zoom and any screen density;</li>
   <li>is one file for many variants (e.g. 2 layouts × 2 languages × 3 audio mixes × 2 themes = 24 videos);</li>
   <li>is cheap to produce (text in, no encoding) and cheap to change (edit a line, the video changes);</li>
-  <li>contains no HTML and no JavaScript. Engines can be native (web canvas, Flutter, Android, iOS) and still be safe;</li>
+  <li>contains no HTML and no JavaScript (only the optional web mode, §15, has a script, and players do not run it unless their page allows it). Engines can be native (web canvas, Flutter, Android, iOS) and still be safe;</li>
   <li>plays like a real video: timeline, chapters, ±10 s, speed, captions, scrub previews.</li>
 </ul>
 <p>The core rule: <b>a frame is a pure function of (time, options, layout)</b>. Every engine <span class="must">MUST</span> draw the same picture for the same inputs, within the tolerance of its rasteriser (§12).</p>
@@ -315,7 +316,37 @@ tsvg render   demo.tsvg -t 12 --lang gu --layout portrait -o frame.png
 tsvg export   demo.tsvg --lang gu --mix speech --layout portrait --captions -o demo.mp4
 tsvg test     [--update]         # golden frames + zip round trip</pre>
 
-<h2 id="future">15. Not yet</h2>
+<h2 id="web">15. Web mode (0.15, optional)</h2>
+<p>A document with <code>mode="web"</code> on its root may carry JavaScript. Everything else in this specification describes plain TSVG, which has none. Guide with examples: <code>docs/web-mode.md</code>.</p>
+<pre>&lt;tsvg version="0.15" mode="web"&gt;
+  &lt;modules&gt;&lt;module name="gsap" src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/+esm"/&gt;&lt;/modules&gt;
+  &lt;timeline&gt; … &lt;rect id="box" …/&gt; &lt;canvas id="stage" w="=W" h="=H"/&gt; … &lt;/timeline&gt;
+  &lt;script&gt;&lt;![CDATA[
+    const tl = modules.gsap.gsap.timeline({ paused: true }).to(shape('box'), { x: 1500, duration: 2 });
+    return { seek(t) { tl.seek(t); }, sound(ac) { … }, dispose() { … } };
+  ]]&gt;&lt;/script&gt;
+&lt;/tsvg&gt;</pre>
+<h3 id="web-safety">15.1 Permission</h3>
+<ul>
+  <li>Web mode is <b>optional</b> for engines, and off by default. A player <span class="must">MUST NOT</span> load a module or run a script unless the page or app that embeds it has allowed that for this player. Pages that open documents from other people <span class="must">MUST NOT</span> allow it.</li>
+  <li>A player that cannot or may not run it <span class="must">MUST</span> say that the video needs web mode, and <span class="must">MUST NOT</span> play the rest of the document as if it were complete.</li>
+</ul>
+<h3 id="web-elements">15.2 Elements</h3>
+<table>
+<tr><th>Element</th><th>Meaning</th></tr>
+<tr><td><code>&lt;modules&gt;</code> <code>&lt;module name src/&gt;</code></td><td>ES modules, loaded before the first frame. <code>src</code> is a URL or a path next to the document. Authors <span class="must">SHOULD</span> write exact versions.</td></tr>
+<tr><td><code>&lt;script&gt;</code></td><td>At most one, a child of the root. The body of a function; it may use <code>await</code>.</td></tr>
+<tr><td><code>&lt;canvas id x y w h r ax ay&gt;</code></td><td>A node that shows what the script drew on <code>shape(id).canvas</code>, placed like an <code>image</code>. One pixel per layout unit.</td></tr>
+</table>
+<h3 id="web-script">15.3 The script</h3>
+<p>It runs once for each set of options and layout, and again when they change. It gets <code>modules</code>, <code>shape(id)</code>, <code>scene(id)</code>, <code>file(id)</code>, <code>W H layout options theme duration</code> and <code>random([n])</code>. No frame is drawn before it has finished. It returns an object with:</p>
+<ul>
+  <li><code>seek(t)</code>: show the time <code>t</code> in seconds. The engine calls it before <b>every</b> frame it draws, in any order of times. The result <span class="must">MUST</span> depend on <code>t</code> alone, so §1's core rule still holds. A value set on a <code>shape(id)</code> replaces the attribute, with its variants and animations, until it is set to <code>null</code>.</li>
+  <li><code>sound(ac)</code> (optional): make the sound for the whole video. <code>ac</code> is an <code>OfflineAudioContext</code> as long as the video, so its time is video time. The engine calls it at most once per run and plays the result as one clip from 0 on the bus <code>script</code> (§9), under its own clock. An export mixes in the same result.</li>
+  <li><code>dispose()</code> (optional): called before the script runs again.</li>
+</ul>
+
+<h2 id="future">16. Not yet</h2>
 <ul>
     <li>Interactivity (choices, branches). TSVG is a video, not an app.</li>
 </ul>
