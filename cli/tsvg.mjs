@@ -89,7 +89,7 @@ function referenced(doc) {
   for (const f of doc.fonts) add(f.src);
   for (const v of Object.values(doc.voices)) add(v.src);
   for (const a of doc.audio) add(a.src);
-  if (doc.web) for (const l of doc.web.libs) add(l.src);
+  if (doc.web) for (const l of doc.web.modules) add(l.src);
   for (const say of doc.says) for (const [k, v] of Object.entries(say.raw)) if (k.startsWith('src.')) add(v);
   return [...s];
 }

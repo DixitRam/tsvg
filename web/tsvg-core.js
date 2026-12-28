@@ -510,7 +510,7 @@
     };
     // web mode: <tsvg mode="web"> may load JavaScript libraries and carry one <script>. The core only reads them;
     // web/tsvg-web.js runs them, and only where the page allows it.
-    if (r.attrs.mode === 'web') { const sc = one('script'); doc.web = { libs: kids(one('libs') || { children: [] }, 'lib').map((l) => ({ name: l.attrs.name, src: l.attrs.src, line: l.line })), script: sc ? { code: sc.text, line: sc.line } : null }; }
+    if (r.attrs.mode === 'web') { const sc = one('script'); doc.web = { modules: kids(one('modules') || { children: [] }, 'module').map((l) => ({ name: l.attrs.name, src: l.attrs.src, line: l.line })), script: sc ? { code: sc.text, line: sc.line } : null }; }
     for (const l of kids(one('layouts') || r, 'layout')) doc.layouts.push({ id: l.attrs.id, w: +l.attrs.w, h: +l.attrs.h });
     if (!doc.layouts.length) doc.layouts.push({ id: 'landscape', w: 1920, h: 1080 });
     for (const o of kids(one('options') || r, 'option')) doc.options.push({ id: o.attrs.id, label: o.attrs.label || o.attrs.id, default: o.attrs.default, choices: kids(o, 'choice').map((c) => ({ id: c.attrs.id, label: c.attrs.label || c.attrs.id })) });
@@ -1410,7 +1410,7 @@
       return out;
     };
     const at = (el) => 'line ' + el.line + ' <' + el.name + '>: ';
-    const WEB_KIDS = ['libs', 'script'];
+    const WEB_KIDS = ['modules', 'script'];
     for (const k of r.children) if (WEB_KIDS.includes(k.name)) { if (!doc.web) warnings.push(at(k) + 'only works in web mode (<tsvg mode="web">), ignored'); } else if (!ROOT_KIDS.includes(k.name)) warnings.push(at(k) + 'unknown section, ignored' + hint(k.name, doc.web ? ROOT_KIDS.concat(WEB_KIDS) : ROOT_KIDS));
     if (r.attrs.mode != null && r.attrs.mode !== 'web') warnings.push(at(r) + 'mode "' + r.attrs.mode + '" is unknown, ignored (web, or leave it out)');
     if (doc.web) lintWeb(r, doc, at, errors, warnings);
@@ -1458,15 +1458,15 @@
     return { errors, warnings };
   }
 
-  // web mode: <libs> and <script>, without running anything
+  // web mode: <modules> and <script>, without running anything
   const NOT_PURE = [[/\bMath\s*\.\s*random\b/g, 'Math.random()', 'use random(), it gives the same numbers every time'], [/\bDate\s*\.\s*now\b|\bnew\s+Date\b/g, 'the clock (Date)', 'use the t of seek(t)'], [/\bperformance\s*\.\s*now\b/g, 'performance.now()', 'use the t of seek(t)'], [/\b(?:setTimeout|setInterval)\b/g, 'a timer', 'use the t of seek(t)'], [/\brequestAnimationFrame\b/g, 'requestAnimationFrame', 'TSVG calls seek(t) before every frame']];
   function lintWeb(r, doc, at, errors, warnings) {
     const seen = new Set();
-    for (const s of r.children.filter((c) => c.name === 'libs')) for (const l of s.children) {
-      if (l.name !== 'lib') { warnings.push(at(l) + 'only <lib> goes in <libs>' + hint(l.name, ['lib'])); continue; }
+    for (const s of r.children.filter((c) => c.name === 'modules')) for (const l of s.children) {
+      if (l.name !== 'module') { warnings.push(at(l) + 'only <module> goes in <modules>' + hint(l.name, ['module'])); continue; }
       for (const k of Object.keys(l.attrs)) if (k !== 'name' && k !== 'src') warnings.push(at(l) + 'unknown attribute "' + k + '", ignored' + hint(k, ['name', 'src']));
       const n = l.attrs.name, src = l.attrs.src;
-      if (!n || !/^[A-Za-z_$][\w$]*$/.test(n)) errors.push(at(l) + 'needs a name="…" usable in code (libs.' + (n || 'name') + ')'); else if (seen.has(n)) errors.push(at(l) + 'the name "' + n + '" is used twice'); seen.add(n);
+      if (!n || !/^[A-Za-z_$][\w$]*$/.test(n)) errors.push(at(l) + 'needs a name="…" usable in code (modules.' + (n || 'name') + ')'); else if (seen.has(n)) errors.push(at(l) + 'the name "' + n + '" is used twice'); seen.add(n);
       if (!src) errors.push(at(l) + 'needs src="…"');
       else if (/^http:/.test(src)) warnings.push(at(l) + 'src uses http:, which https pages block: use https:');
       else if (/^https:/.test(src) && !/@\d+\.\d+\.\d+|\/v?\d+\.\d+\.\d+\//.test(src)) warnings.push(at(l) + 'src has no exact version (like name@1.2.3): a new release could change this video');
@@ -1509,7 +1509,7 @@
     const ref = (r, what) => { const p = assetPath(doc, r); if (!p) errors.push(what + ': missing src'); else if (files && !files.has(p) && !/^(https?|data):/.test(p)) errors.push(what + ': file not in package: ' + p); };
     for (const [id, a] of Object.entries(doc.assets)) ref(a.src, 'asset ' + id);
     for (const f of doc.fonts) ref(f.src, 'font ' + f.family);
-    if (doc.web) for (const l of doc.web.libs) if (l.src) ref(l.src, 'lib ' + l.name);
+    if (doc.web) for (const l of doc.web.modules) if (l.src) ref(l.src, 'module ' + l.name);
     for (const a of doc.audio) { if (!doc.assets[a.src] && !/\//.test(a.src || '')) errors.push('audio src "' + a.src + '" is neither an asset id nor a path'); }
     for (const v of Object.values(doc.voices)) ref(v.src, 'voice');
     for (const s of doc.says) for (const l of langs.length ? langs : ['en']) {

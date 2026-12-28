@@ -2,12 +2,12 @@
 // Optional: plain TSVG never needs this file, and it does nothing until a page asks for it
 // (new TSVGPlayer(el, { web: true }), or the tsvg command line on your own files).
 //
-//   const web = await TSVGWeb.load(doc, { url });               // loads <libs>, before the first frame
+//   const web = await TSVGWeb.load(doc, { url });               // loads <modules>, before the first frame
 //   TSVG.renderFrame(ctx, doc, t, opts, layout, images, web);   // moves the script to t, then draws
 //
 // TSVG owns the clock. The <script> runs once to set things up and returns { seek(t) }: "this is the time, show it".
 // It runs again when the options or the layout change, because scene lengths, colours and sizes can change with them.
-//   libs       the loaded modules by name: libs.gsap
+//   modules    the loaded libraries by name: modules.gsap
 //   shape(id)  the shape's values (x, y, rot, scale, opacity, fill, text …): read them, set them, animate them
 //   scene(id)  { id, start, dur, end } in seconds
 //   W, H, layout, options, theme, duration
@@ -80,7 +80,7 @@
   }
 
   class Web {
-    constructor(doc, libs) { this.script = doc.web.script; this.libs = libs; this.key = null; this.values = new Map(); this.inst = null; this.error = null; }
+    constructor(doc, modules) { this.script = doc.web.script; this.modules = modules; this.key = null; this.values = new Map(); this.inst = null; this.error = null; }
     // the script's values for the frame at t: shape id → { property: value }. doc is already timed for these options.
     frame(doc, t, opts, layout) {
       const key = JSON.stringify([layout.id, doc.options.map((o) => opts[o.id]), opts.lang]);
@@ -107,7 +107,7 @@
       };
       const next = mulberry(1); const random = (n) => (n === undefined ? next() : mulberry(hash(n))());
       const theme = Object.assign({}, TSVG.makeEnv(doc, opts, layout, 0, null).theme);
-      const give = { libs: this.libs, shape, scene, W: layout.w, H: layout.h, layout: layout.id, options: Object.assign({}, opts), theme, duration: doc.duration, random };
+      const give = { modules: this.modules, shape, scene, W: layout.w, H: layout.h, layout: layout.id, options: Object.assign({}, opts), theme, duration: doc.duration, random };
       let out;
       try { out = new Function(...Object.keys(give), '"use strict";' + this.script.code + '\n//# sourceURL=' + this.file)(...Object.values(give)); }
       catch (e) { throw scriptError(e, this.script, this.file); }
@@ -125,16 +125,16 @@
   // load the libraries of a mode="web" document. url(path) → URL for files next to the document.
   async function load(doc, { url = (p) => p } = {}) {
     if (!doc.web) return null;
-    const libs = {};
-    await Promise.all(doc.web.libs.map(async (l) => {
+    const modules = {};
+    await Promise.all(doc.web.modules.map(async (l) => {
       const u = /^(https?|data|blob):/.test(l.src) ? l.src : url(l.src); let timer;
       const late = new Promise((ok, no) => { timer = setTimeout(() => no(new Error('no answer after ' + LOAD_TIMEOUT / 1000 + ' s')), LOAD_TIMEOUT); });
       const again = () => new Promise((r) => setTimeout(r, 700)).then(() => import(u)); // one more try: a CDN can fail for a moment
-      try { libs[l.name] = await Promise.race([import(u).catch(again), late]); }
-      catch (e) { throw new Error('line ' + l.line + ' <lib>: cannot load "' + l.name + '" from ' + l.src.slice(0, 200) + ' (' + (e && e.message || e) + '). Libraries need internet.'); }
+      try { modules[l.name] = await Promise.race([import(u).catch(again), late]); }
+      catch (e) { throw new Error('line ' + l.line + ' <module>: cannot load "' + l.name + '" from ' + l.src.slice(0, 200) + ' (' + (e && e.message || e) + '). Libraries need internet.'); }
       finally { clearTimeout(timer); }
     }));
-    return new Web(doc, libs);
+    return new Web(doc, modules);
   }
 
   root.TSVGWeb = { load };

@@ -6,9 +6,9 @@
      In a page:  new TSVGPlayer(el, { web: true })
      TSVG keeps the time. The script builds paused timelines once, and seek(t) moves them to the time of each frame. -->
 <tsvg version="0.15" mode="web" title="TSVG + GSAP">
-  <libs>
-    <lib name="gsap" src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/+esm"/>
-  </libs>
+  <modules>
+    <module name="gsap" src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/+esm"/>
+  </modules>
   <layouts>
     <layout id="landscape" w="1920" h="1080"/>
     <layout id="portrait" w="1080" h="1920"/>
@@ -55,7 +55,7 @@
   </timeline>
 
   <script><![CDATA[
-    const { gsap } = libs.gsap;
+    const { gsap } = modules.gsap;
     const at = (id) => scene(id).start;                      // scene times come from TSVG
     const tl = gsap.timeline({ paused: true });              // paused: only seek(t) moves it
 
