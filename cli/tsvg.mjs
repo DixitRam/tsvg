@@ -725,6 +725,8 @@ async function render() {
   console.log(out);
 }
 
+// a mono clip plays at full level on both sides, as in the player (ffmpeg's own mono to stereo makes it 3 dB quieter)
+const isMono = (f) => /Audio:.*\b(?:mono|1 channels)\b/.test(spawnSync('ffmpeg', ['-hide_banner', '-i', f], { encoding: 'utf8' }).stderr || '');
 const pageError = (e) => e.message.split('\n')[0].replace(/^page\.evaluate: Error: /, '');
 const tooLoud = (peak) => (peak > 1.001 ? ` · too loud: it goes to ${peak.toFixed(2)}, everything over 1 is cut off (turn it down)` : '');
 async function scriptSound(page, opts, layout, out) {
@@ -766,7 +768,7 @@ async function exportMp4() {
     const k = inputs.filter((x) => x === '-i').length; const ms = Math.round(c.start * 1000);
     // ducking (mix duck=…): the music bus dips under every spoken line
     const duck = plan.mix.duck != null && plan.mix.duck < 1 && c.bus === 'music' ? TSVG.sayLines(doc, opts).filter((l) => l.clip).map((l) => `,volume=${(+plan.mix.duck).toFixed(3)}:enable='between(t,${Math.max(0, l.start - 0.1).toFixed(2)},${(l.start + l.dur + 0.15).toFixed(2)})'`).join('') : '';
-    chains.push(`[${k}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${doc.duration - c.start},adelay=${ms}:all=1,volume=${gain.toFixed(3)}${duck}[a${k}]`);
+    chains.push(`[${k}:a]${isMono(f) ? 'pan=stereo|c0=c0|c1=c0,' : ''}aresample=48000,aformat=channel_layouts=stereo,atrim=0:${doc.duration - c.start},adelay=${ms}:all=1,volume=${gain.toFixed(3)}${duck}[a${k}]`);
   });
   const own = plan.mix.script == null ? 1 : plan.mix.script; // <mix script="0.5">, as in the player
   if (madeBy && own > 0) { inputs.push('-i', join(tmp, 'script.wav')); const k = inputs.filter((x) => x === '-i').length; chains.push(`[${k}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${doc.duration},volume=${(+own).toFixed(3)}[a${k}]`); }

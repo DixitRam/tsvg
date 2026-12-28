@@ -6,6 +6,7 @@
 - `tsvg check` reports script errors with their line, unsafe calls (`Math.random()`, timers …), frames that differ when jumped to, empty canvases, and silent or too loud sound. `tsvg export` puts the script's sound in the MP4. New mix bus `script`.
 - Flutter: a web mode document shows "This video needs web mode" instead of half a video (`TsvgWebModeError`, `TsvgDoc.web`).
 - Faster drawing (web): attribute variants (`size.portrait`) are only looked for on nodes that have some. A frame took 25–59% less time in three example videos; the pictures are identical.
+- `tsvg export`: mono sound files (such as narration) were 3 dB (about 30%) quieter in the MP4 than in the player. Now they are the same.
 
 ## 0.14.2
 - Web player: the settings (gear) icon drew one tooth bent out of shape; it is now a clean, symmetric gear.
