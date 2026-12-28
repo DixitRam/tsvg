@@ -203,7 +203,7 @@
         catch (e) { if (!this.doc) this.block('This video could not start.\n' + e.message); throw e; } // a reload that fails keeps the last good video
         this.block('');
       } else this.block('');
-      if (this.web) this.web.dispose(); this.web = web;
+      if (this.web) this.web.dispose(); this.web = web; this.dropSound();
       this.xml = xml; // the flattened document (saveWithVoice writes it back)
       this.doc = doc; this.opts = Object.assign(TSVG.defaults(doc), this.keepOpts(doc));
       for (const [id, a] of Object.entries(doc.assets)) {
@@ -276,6 +276,18 @@
     }
     keepOpts(doc) { const o = {}; if (this.opts) for (const op of doc.options) if (this.opts[op.id] && op.choices.some((c) => c.id === this.opts[op.id])) o[op.id] = this.opts[op.id]; return o; }
 
+    // ── web mode sound ──
+    // the script's sound(ac): made in the background once per run of the script, then one more clip on the bus "script"
+    makeSound() {
+      const run = this.web.key; if (this.soundRun === run) return;
+      this.dropSound(); this.soundRun = run;
+      const p = this.web.sound(); if (!p) return;
+      const done = this.soundWait = p.then((s) => { if (this.soundRun !== run) return; this.soundUrl = URL.createObjectURL(s.blob); this.refreshClips(); },
+        (e) => { if (this.soundRun !== run) return; console.error(e); this.soundErr = 'no sound: ' + e.message; if (!this.playing) this.draw(); })
+        .then(() => { if (this.soundWait === done) this.soundWait = null; });
+    }
+    dropSound() { const u = this.soundUrl; this.soundRun = this.soundWait = this.soundUrl = null; this.soundErr = ''; if (u) { this.refreshClips(); URL.revokeObjectURL(u); } }
+    refreshClips() { if (this.clipEls && this.doc) { this.buildClips(); this.applyMix(); this.syncAudio(true); } }
     // ── audio ──
     // One <audio> element per clip, routed through WebAudio bus gains (voice / music / sfx / custom) into a
     // master gain (the volume control). Speed belongs to the player, like any video: every element plays
@@ -290,8 +302,9 @@
     buildClips() {
       const want = new Map();
       for (const c of TSVG.audioPlan(this.doc, this.opts).clips) { const path = TSVG.assetPath(this.doc, c.src); if (path) want.set(c.bus + '|' + path + '|' + c.start, Object.assign({}, c, { path })); }
+      if (this.soundUrl) want.set('script|' + this.soundUrl, { bus: 'script', src: this.soundUrl, path: this.soundUrl, start: 0, vol: 1 });
       this.clipEls = this.clipEls || new Map();
-      for (const [k, ce] of this.clipEls) if (!want.has(k)) { ce.el.pause(); this.clipEls.delete(k); }
+      for (const [k, ce] of this.clipEls) if (!want.has(k)) { ce.el.pause(); if (ce.clip.bus === 'script') ce.el.removeAttribute('src'); this.clipEls.delete(k); } // the script's clip can be large: let go of it
       for (const [k, c] of want) {
         if (this.clipEls.has(k)) continue;
         const url = this.url(c.path); const el = new Audio();
@@ -469,6 +482,10 @@
       if (this.controls && !this._asked && this.lines.some((l) => !l.clip)) { this._asked = true; return this.voicePrompt(); }
       if (this.t >= this.tl.duration - 0.05) this.t = 0;
       this.playing = true; this.p.classList.add('playing'); await this.ensureAudio();
+      if (this.soundWait) { // the script's sound is not ready yet: start both together
+        const id = this.playId = (this.playId || 0) + 1; this.toast('Preparing the sound…', []); await this.soundWait; this.toast();
+        if (!this.playing || id !== this.playId) return;
+      }
       this.clock = performance.now(); this.syncAudio(true); this.loop(); this.ui(); this.showControls(false);
     }
     pause() { this.playing = false; this.p.classList.remove('playing'); this.stopAudio(); this.ui(); this.showControls(true); }
@@ -500,6 +517,7 @@
       const W = this.el.clientWidth, H = this.el.clientHeight; const L = this.layout(); const ctx = this.ctx;
       // web mode: while the script loads its textures and models the last picture stays, then this draws again
       const wait = this.web && !this.blocked && this.web.prepare(this.doc, this.opts, L);
+      if (this.web && !this.blocked && !wait) this.makeSound();
       if (wait) { if (this.waiting !== wait) { this.waiting = wait; wait.then(() => { if (this.waiting === wait) { this.waiting = null; this.draw(); } }); } return; }
       // never more than MAX_DENSITY canvas pixels per layout unit: a 1920-wide video on a 3456-pixel Retina screen
       // would paint 3.2× the pixels the document has, for no visible gain (and every frame pays for them)
@@ -516,7 +534,7 @@
       try { const fr = TSVG.renderFrame(ctx, this.doc, this.t, this.opts, L, this.images, this.web); this.shown = fr && fr.texts ? fr.texts.join('').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') : ''; this.err = null; } catch (e) { this.err = e; console.error(e); }
       for (const v of this.videos || []) if (v.used !== this.drawId && !v.el.paused) v.el.pause(); // clips off screen stop
       ctx.restore();
-      this.q('.err').textContent = this.err ? 'render error: ' + this.err.message : '';
+      this.q('.err').textContent = this.err ? 'render error: ' + this.err.message : this.soundErr || '';
       const narrow = W < 600;
       this.p.classList.toggle('narrow', narrow); this.p.classList.toggle('wide', !narrow); this.p.classList.toggle('short', H < 340);
       this.p.style.setProperty('--ccs', Math.max(12, Math.min(22, W * 0.024)) + 'px');

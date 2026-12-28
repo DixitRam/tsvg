@@ -1469,7 +1469,7 @@
   }
 
   // web mode: <modules> and <script>, without running anything
-  const NOT_PURE = [[/\bMath\s*\.\s*random\b/g, 'Math.random()', 'use random(), it gives the same numbers every time'], [/\bDate\s*\.\s*now\b|\bnew\s+Date\b/g, 'the clock (Date)', 'use the t of seek(t)'], [/\bperformance\s*\.\s*now\b/g, 'performance.now()', 'use the t of seek(t)'], [/\b(?:setTimeout|setInterval)\b/g, 'a timer', 'use the t of seek(t)'], [/\b(?:requestAnimationFrame|setAnimationLoop)\b/g, 'its own frame loop', 'TSVG calls seek(t) before every frame'], [/\.\s*(?:getDelta|getElapsedTime)\b/g, 'a library clock', 'use the t of seek(t)']];
+  const NOT_PURE = [[/\bMath\s*\.\s*random\b/g, 'Math.random()', 'use random(), it gives the same numbers every time'], [/\bDate\s*\.\s*now\b|\bnew\s+Date\b/g, 'the clock (Date)', 'use the t of seek(t)'], [/\bperformance\s*\.\s*now\b/g, 'performance.now()', 'use the t of seek(t)'], [/\b(?:setTimeout|setInterval)\b/g, 'a timer', 'use the t of seek(t)'], [/\b(?:requestAnimationFrame|setAnimationLoop)\b/g, 'its own frame loop', 'TSVG calls seek(t) before every frame'], [/\bnew\s+(?:(?:window\s*\.\s*)?(?:webkit)?AudioContext|Audio)\b/g, 'sound with its own clock, which also is not in the MP4', 'return sound(ac) and use its ac'], [/\.\s*(?:getDelta|getElapsedTime)\b/g, 'a library clock', 'use the t of seek(t)']];
   function lintWeb(r, doc, at, errors, warnings) {
     const seen = new Set();
     for (const s of r.children.filter((c) => c.name === 'modules')) for (const l of s.children) {
@@ -1489,7 +1489,7 @@
     const line = (i) => 'line ' + (el.line + el.text.slice(0, i).split('\n').length - 1) + ' <script>: ';
     const noComments = el.text.replace(/\/\*[\s\S]*?\*\/|(^|[^:'"`\\])\/\/.*/g, (m) => m.replace(/[^\n]/g, ' '));
     const bare = noComments.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, (m) => ' '.repeat(m.length));
-    for (const [re, what, instead] of NOT_PURE) for (const m of bare.matchAll(re)) warnings.push(line(m.index) + 'uses ' + what + ', so a frame can look different each time: ' + instead);
+    for (const [re, what, instead] of NOT_PURE) for (const m of bare.matchAll(re)) warnings.push(line(m.index) + 'uses ' + what + (/^sound/.test(what) ? ': ' : ', so a frame can look different each time: ') + instead);
     const ids = {}; (function walk(e) { for (const c of e.children) { if ((SHAPES.has(c.name) || c.name === 'canvas') && c.attrs.id) ids[c.attrs.id] = (ids[c.attrs.id] || 0) + 1; walk(c); } })(r);
     for (const m of noComments.matchAll(/\bfile\(\s*(['"])([^'"]+)\1\s*\)/g)) if (!doc.assets[m[2]]) errors.push(line(m.index) + 'file("' + m[2] + '"): no <asset> has that id' + hint(m[2], Object.keys(doc.assets)));
     for (const m of noComments.matchAll(/\bshape\(\s*(['"])([^'"]+)\1\s*\)/g)) {

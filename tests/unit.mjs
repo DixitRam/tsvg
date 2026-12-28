@@ -165,6 +165,20 @@ ${code}
   const late = async (code) => { const w = await W.load(T.parse(x(code))); await w.prepare(d, D, land); try { w.frame(d, 1, D, land); } catch (e) { return e.message; } return 'no error'; };
   ok(/^line 7 <script>: gone/.test(await late('await 1;\nthrow new Error("gone");')), 'web: await: error line'); ok(/must return \{ seek/.test(await late('await 1; return 5')), 'web: await: wrong result');
   let ended = 0; globalThis.__ended = () => ended++; const dis = await W.load(T.parse(x('return { seek() {}, dispose() { __ended(); } }'))); dis.frame(d, 0, D, land); dis.frame(d, 1, D, land); dis.frame(d, 0, D, port); dis.dispose(); eq(ended, 2, 'web: dispose() once per run');
+  // sound(ac): made once per run, as long as the video, as a 16-bit WAV
+  {
+    const real = [globalThis.OfflineAudioContext, globalThis.AudioBuffer]; let made = 0;
+    globalThis.AudioBuffer = class { constructor(c, n, r) { this.numberOfChannels = c; this.length = n; this.sampleRate = r; this.d = Array.from({ length: c }, () => new Float32Array(n)); } getChannelData(c) { return this.d[c]; } };
+    globalThis.OfflineAudioContext = class { constructor(c, n, r) { made++; this.b = new AudioBuffer(c, n, r); } async startRendering() { return this.b; } };
+    const run = async (code) => { const w = await W.load(T.parse(x(code))); w.frame(d, 0, D, land); return w; };
+    const w = await run('return { sound(ac) { ac.b.d[0][48000] = 0.5; ac.b.d[1][48000] = -2; } }'); const s = await w.sound(); await w.sound(); const v = new DataView(await s.blob.arrayBuffer());
+    eq([made, s.peak, s.duration, s.blob.size, v.getUint32(24, true), v.getUint16(22, true)], [1, 2, d.duration, 44 + d.duration * 48000 * 4, 48000, 2], 'web: sound: once, size, peak');
+    eq([v.getInt16(44 + 48000 * 4, true), v.getInt16(46 + 48000 * 4, true), v.getInt16(44 + 47999 * 4, true)], [16384, -32767, 0], 'web: sound: each sample in its place, too loud is cut');
+    w.frame(d, 0, D, port); await w.sound(); eq(made, 2, 'web: sound: again for another layout');
+    eq((await run('return { seek() {} }')).sound(), null, 'web: sound: none');
+    let m = ''; try { await (await run('return { sound() {\n nope(); } }')).sound(); } catch (e) { m = e.message; } ok(/^line 7 <script>: nope is not defined/.test(m), 'web: sound: error line'); [globalThis.OfflineAudioContext, globalThis.AudioBuffer] = real;
+    ok(/line \d+ <script>: uses sound with its own clock.*return sound\(ac\)/.test(T.validate(x('new AudioContext(); return { seek() {} }')).warnings[0]), 'web: sound: live audio warning');
+  }
   // <canvas>: only in web mode, drawn where the document puts it
   {
     const cx = (root) => `<tsvg ${root}><assets><asset id="m" src="a/m.glb"/></assets><timeline><scene id="a" dur="1"><canvas id="c" x="10" y="20" w="300" h="200"/></scene></timeline><script><![CDATA[const c = shape('c').canvas; c.u = file('m'); return { seek(t) { c.t = t; } }]]></script></tsvg>`;

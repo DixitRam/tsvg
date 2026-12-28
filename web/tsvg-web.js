@@ -15,12 +15,16 @@
 //   file(id)   the address of an <asset>, for loaders
 //   scene(id)  { id, start, dur, end } in seconds
 //   W, H, layout, options, theme, duration
-// It may also return dispose(), called before it runs again.
+// It may also return
+//   sound(ac)  its sound for the whole video. ac is an OfflineAudioContext as long as the video, where ac time = video time:
+//              connect everything to ac.destination and start it at the second it belongs to. TSVG calls it once, keeps
+//              the result and plays it like any other clip, on its own clock; exports mix in the same result.
+//   dispose()  called before the script runs again.
 //   random()   the same numbers on every run;  random(n): always the same number for the same n (safe inside seek)
 (function (root) {
   'use strict';
   const TSVG = root.TSVG || (typeof require === 'function' ? require('./tsvg-core.js') : null);
-  const LOAD_TIMEOUT = 30000, START_TIMEOUT = 60000;
+  const LOAD_TIMEOUT = 30000, START_TIMEOUT = 60000, RATE = 48000;
   const AsyncFunction = (async () => {}).constructor;
 
   // attributes the engine reads as structure, not as a value of the frame: a script cannot set these
@@ -93,6 +97,22 @@
   // loaders reject with an event when a picture fails: say which one
   function failedLoad(e) { const s = e && e.target && (e.target.currentSrc || e.target.src); return s ? new Error('cannot load ' + String(s).slice(0, 200) + ' (missing, or its site does not allow use from other pages: CORS)') : e; }
 
+  // an AudioBuffer as a 16-bit WAV file. In pieces: the browser takes each one out of this page's memory (it may use the
+  // disk), so a long video's sound is never here twice. peak > 1 means it was too loud and is cut off.
+  async function wav(buf) {
+    const ch = Math.min(2, buf.numberOfChannels), n = buf.length, data = Array.from({ length: ch }, (_, c) => buf.getChannelData(c)), bytes = n * ch * 2;
+    const h = new DataView(new ArrayBuffer(44)); const w = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); h.setUint32(4, 36 + bytes, true); w(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, ch, true);
+    h.setUint32(24, buf.sampleRate, true); h.setUint32(28, buf.sampleRate * ch * 2, true); h.setUint16(32, ch * 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, bytes, true);
+    const parts = [h.buffer], STEP = 1 << 18; let peak = 0;
+    for (let at = 0; at < n; at += STEP) {
+      const m = Math.min(STEP, n - at), out = new Int16Array(m * ch);
+      for (let c = 0; c < ch; c++) { const d = data[c]; for (let i = 0; i < m; i++) { const v = d[at + i], a = v < 0 ? -v : v; if (a > peak) peak = a; out[i * ch + c] = a > 1 ? (v < 0 ? -32767 : 32767) : Math.round(v * 32767); } }
+      parts.push(new Blob([out])); await new Promise((r) => setTimeout(r)); // let the page breathe
+    }
+    return { blob: new Blob(parts, { type: 'audio/wav' }), peak, duration: n / buf.sampleRate };
+  }
+
   class Web {
     constructor(doc, modules, url) { this.url = url; this.pending = null; this.script = doc.web.script; this.modules = modules; this.key = null; this.values = new Map(); this.inst = null; this.error = null; }
     // the script's values for the frame at t: shape id → { property: value }. doc is already timed for these options.
@@ -110,8 +130,23 @@
     }
     // a promise while the script waits for something (textures, models), else null. It never rejects: the next frame reports the error.
     prepare(doc, opts, layout) { this.start(TSVG.forOptions(doc, opts), opts, layout); return this.pending; }
+    // the script's sound for the options it runs with: a promise for { blob (WAV), peak, duration }, or null when it has none.
+    // Made once per run; ask after prepare().
+    sound() {
+      const inst = this.inst; if (!inst || typeof inst.sound !== 'function') return null;
+      if (!this.made) this.made = (async (file, len) => {
+        try {
+          const ac = new root.OfflineAudioContext(2, Math.max(1, Math.ceil(len * RATE)), RATE);
+          const own = await inst.sound(ac); // a library that renders by itself may return its AudioBuffer
+          if (own != null && !(own instanceof root.AudioBuffer)) throw new Error('sound(ac) must connect to ac.destination and return nothing, or return an AudioBuffer');
+          return await wav(own || await ac.startRendering());
+        } catch (e) { throw scriptError(e, this.script, file); }
+      })(this.file, this.length);
+      return this.made;
+    }
     setup(doc, opts, layout) {
       if (!this.script) return;
+      this.length = doc.duration;
       this.file = 'tsvg-script-' + ++runs + '.js';
       const canvases = new Map(); this.reads = new Map(); const values = this.values = new Map(), made = new Map(), all = shapesOf(doc); values.canvases = canvases;
       // one canvas pixel per layout unit: the player and an export scale the same picture
@@ -137,7 +172,7 @@
         let f; try { f = new Function(...src); } catch (e) { try { f = new AsyncFunction(...src); } catch (e2) { throw e; } } // await is only allowed in the second
         out = f(...Object.values(give));
       } catch (e) { throw scriptError(e, this.script, file_); }
-      const use = (o) => { if (o != null && typeof o.seek !== 'function') throw scriptError('must return { seek(t) { … } }', this.script, file_); this.inst = o || null; };
+      const use = (o) => { if (o != null && typeof o.seek !== 'function' && typeof o.sound !== 'function') throw scriptError('must return { seek(t) { … } }', this.script, file_); this.inst = o || null; };
       if (!out || typeof out.then !== 'function') return use(out);
       let timer; const late = new Promise((ok, no) => { timer = setTimeout(() => no(new Error('still waiting for a file after ' + START_TIMEOUT / 1000 + ' s')), START_TIMEOUT); });
       const mine = this.pending = Promise.race([out, late]).then(
@@ -148,7 +183,7 @@
     // the value a shape has when the script does not set it (tsvg check compares with it)
     base(id, k) { return this.reads.get(id)(k); }
     // forget the running script: the next frame starts it again
-    reset() { const i = this.inst, c = this.values.canvases; const waiting = this.pending; this.inst = this.key = this.error = this.pending = null; this.values = new Map(); if (!waiting) stop(i, c); }
+    reset() { const i = this.inst, c = this.values.canvases; const waiting = this.pending; this.inst = this.key = this.error = this.pending = this.made = null; this.values = new Map(); if (!waiting) stop(i, c); }
     dispose() { this.reset(); }
   }
 

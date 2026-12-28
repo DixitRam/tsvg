@@ -22,7 +22,7 @@
 //   tsvg test     [--update]                     golden frames (tests/cases.json)
 //   tsvg serve    [dir] [--port 4380]            static server for the spec + playground
 //   tsvg setup    [browser] [voice]              install the optional tools now (otherwise on first use, into ~/.cache/tsvg)
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve, relative, extname, basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
@@ -299,6 +299,11 @@ async function runCheck(src, { fast = false, page } = {}) {
         const w = await br.page.evaluate(([o, l]) => window.webCheck(o, l), [opts, L.id]);
         for (const [list, to] of [[w.errors, errors], [w.warnings, warnings]]) for (const m of list) if (!seen.has(m)) { seen.add(m); to.push(loc(file, srcLine(src, m)) + ` (${L.id}${opts.lang ? ' ' + opts.lang : ''})`); }
         if (w.errors.length) continue;
+        if (L === doc.layouts[0]) { // its sound: errors, silence, too loud
+          const say = (to, m) => { if (!seen.has(m)) { seen.add(m); to.push(loc(file, srcLine(src, m)) + ` (${JSON.stringify(opts)})`); } }; const at = `line ${doc.web.script ? doc.web.script.line : 1} <script>: `;
+          try { const s = await br.page.evaluate(async ([o, l]) => { const s = await window.sound(o, l); window.soundDone(); return s; }, [opts, L.id]); if (s && s.peak === 0) say(warnings, at + 'sound(ac) is silent: connect it to ac.destination'); else if (s && s.peak > 1.001) say(warnings, at + 'the sound is' + tooLoud(s.peak).slice(2)); }
+          catch (e) { say(errors, pageError(e)); }
+        }
       }
       const times = []; for (const sc of TSVG.forOptions(doc, Object.assign(TSVG.defaults(doc), opts)).scenes) times.push(sc.start + sc.dur * 0.5, sc.start + sc.dur * 0.9);
       const res = await br.page.evaluate(([t, o, l]) => window.bounds(t, o, l), [times, opts, L.id]);
@@ -577,6 +582,14 @@ async function prep(t, o, L) {
   await Promise.all(vids.filter((v) => v.fresh).map((v) => { v.fresh = false; return new Promise((ok) => { v.el.onloadeddata = ok; v.el.onerror = ok; v.el.load(); setTimeout(ok, 8000); }); }));
   await Promise.all(vids.filter((v) => v.want != null && Math.abs(v.el.currentTime - v.want) > 0.001).map((v) => new Promise((ok) => { v.el.onseeked = ok; v.el.currentTime = v.want; setTimeout(ok, 4000); })));
 }
+// web mode: the script's sound for one option set as a WAV file, taken over in pieces (a long video is many MB)
+let wavBlob = null;
+window.sound = async (opts, layoutId) => {
+  const L = doc.layouts.find((l) => l.id === layoutId) || doc.layouts[0]; const o = Object.assign(TSVG.defaults(doc), opts); await web.prepare(doc, o, L); web.frame(TSVG.forOptions(doc, o), 0, o, L);
+  const s = await web.sound(); wavBlob = s && s.blob; return s && { size: s.blob.size, peak: s.peak };
+};
+window.soundPart = (at, n) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.readAsDataURL(wavBlob.slice(at, at + n)); });
+window.soundDone = () => { wavBlob = null; web.reset(); };
 window.meta = () => ({ duration: doc.duration, layouts: doc.layouts, defaults: TSVG.defaults(doc), plan: null });
 window.frame = async (t, opts, layoutId, width, type, q, cc) => {
   const L = doc.layouts.find((l) => l.id === layoutId) || doc.layouts[0];
@@ -712,6 +725,14 @@ async function render() {
   console.log(out);
 }
 
+const pageError = (e) => e.message.split('\n')[0].replace(/^page\.evaluate: Error: /, '');
+const tooLoud = (peak) => (peak > 1.001 ? ` · too loud: it goes to ${peak.toFixed(2)}, everything over 1 is cut off (turn it down)` : '');
+async function scriptSound(page, opts, layout, out) {
+  const s = await page.evaluate(([o, l]) => window.sound(o, l), [opts, layout]); if (!s) return null;
+  writeFileSync(out, ''); const N = 6 * 1024 * 1024;
+  for (let at = 0; at < s.size; at += N) appendFileSync(out, Buffer.from(await page.evaluate(([a, n]) => window.soundPart(a, n), [at, N]), 'base64'));
+  await page.evaluate(() => window.soundDone()); return s;
+}
 // ───────── export: frames from Chrome → ffmpeg, audio mixed from the plan ─────────
 async function exportMp4() {
   const src = await openSource(pos[0]); const doc0 = TSVG.parse(src.xml);
@@ -721,8 +742,10 @@ async function exportMp4() {
   const tmp = join(dirname(out), '.tsvg-export-' + process.pid); mkdirSync(tmp, { recursive: true });
   const n = Math.ceil(doc.duration * fps); const video = join(tmp, 'video.mp4');
   console.log(`export: ${n} frames · ${width}×${height} @ ${fps} fps · ${JSON.stringify(opts)} · ${L.id}`);
-  if (doc.web) console.log('note: only TSVG sound (<say>, <music>, <sfx>) goes into the MP4. Sound made by the script is not in it yet.');
   const { b, page } = await browser(src);
+  // web mode: the script's sound first, so a mistake in it shows before the long part
+  const madeBy = doc.web ? await scriptSound(page, opts, L.id, join(tmp, 'script.wav')).catch(async (e) => { await b.close(); rmSync(tmp, { recursive: true, force: true }); die('sound: ' + pageError(e)); }) : null;
+  if (madeBy) console.log(`  sound from the script: ${(madeBy.size / 1048576).toFixed(1)} MB` + tooLoud(madeBy.peak));
   const enc = spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(fps), '-i', '-', '-vf', `scale=${width}:${height}`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'medium', '-crf', '18', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = new Promise((ok, no) => enc.on('close', (c) => (c === 0 ? ok() : no(new Error('ffmpeg exit ' + c)))));
   const t0 = Date.now();
@@ -745,6 +768,8 @@ async function exportMp4() {
     const duck = plan.mix.duck != null && plan.mix.duck < 1 && c.bus === 'music' ? TSVG.sayLines(doc, opts).filter((l) => l.clip).map((l) => `,volume=${(+plan.mix.duck).toFixed(3)}:enable='between(t,${Math.max(0, l.start - 0.1).toFixed(2)},${(l.start + l.dur + 0.15).toFixed(2)})'`).join('') : '';
     chains.push(`[${k}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${doc.duration - c.start},adelay=${ms}:all=1,volume=${gain.toFixed(3)}${duck}[a${k}]`);
   });
+  const own = plan.mix.script == null ? 1 : plan.mix.script; // <mix script="0.5">, as in the player
+  if (madeBy && own > 0) { inputs.push('-i', join(tmp, 'script.wav')); const k = inputs.filter((x) => x === '-i').length; chains.push(`[${k}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${doc.duration},volume=${(+own).toFixed(3)}[a${k}]`); }
   if (chains.length) {
     const labels = chains.map((c) => c.slice(c.lastIndexOf('['))).join('');
     const graph = chains.join(';') + `;${labels}amix=inputs=${chains.length}:normalize=0:duration=longest,atrim=0:${doc.duration},apad=whole_dur=${doc.duration}[out]`;

@@ -124,6 +124,8 @@ export interface TSVGCore {
 export interface TSVGWebRun {
   /** Start the script for these options and layout. A promise while it loads textures or models, else null: await it before drawing. */
   prepare(doc: TSVGDocument, opts: TSVGOptions, layout: TSVGLayout): Promise<void> | null;
+  /** The script's own sound for the whole video as a WAV file, or null when it makes none. Ask after `prepare`. `peak` over 1 is too loud. */
+  sound(): Promise<{ blob: Blob; peak: number; duration: number }> | null;
   /** Start again at the next frame. */
   reset(): void;
   /** Stop the script. */
