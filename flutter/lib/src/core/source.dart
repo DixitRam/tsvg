@@ -1,4 +1,4 @@
-// Where a document and its files come from: a .tsvgz package (zip with
+// Where a document and its files come from: a .tsvg.zip package (zip with
 // main.tsvg at the root) or any path → bytes callback (directory, assets, HTTP).
 import 'dart:convert';
 import 'dart:typed_data';
@@ -20,7 +20,7 @@ abstract class TsvgSource {
   bool has(String path);
 }
 
-/// In-memory files (e.g. an unpacked .tsvgz).
+/// In-memory files (e.g. an unpacked .tsvg.zip).
 class TsvgMapSource implements TsvgSource {
   TsvgMapSource(this.xml, this.files);
   @override
@@ -51,13 +51,13 @@ String _norm(String p) => p.startsWith('./') ? p.substring(2) : p;
 /// True when [b] starts with a zip local-file header.
 bool isZip(List<int> b) => b.length > 4 && b[0] == 0x50 && b[1] == 0x4b && b[2] == 3 && b[3] == 4;
 
-/// Reads a .tsvgz package → path → bytes. Throws [TsvgError].
+/// Reads a .tsvg.zip package → path → bytes. Throws [TsvgError].
 Map<String, Uint8List> readZip(Uint8List bytes) {
   final Archive arc;
   try {
     arc = ZipDecoder().decodeBytes(bytes);
   } catch (e) {
-    throw TsvgError('not a zip file (.tsvgz): $e');
+    throw TsvgError('not a zip file (.tsvg.zip): $e');
   }
   final files = <String, Uint8List>{};
   for (final f in arc.files) {
@@ -68,7 +68,7 @@ Map<String, Uint8List> readZip(Uint8List bytes) {
   return files;
 }
 
-/// Writes a .tsvgz package (main.tsvg first; text files deflated).
+/// Writes a .tsvg.zip package (main.tsvg first; text files deflated).
 Uint8List writeZip(Map<String, List<int>> entries) {
   final arc = Archive();
   final names = entries.keys.toList()..sort((a, b) => a == tsvgMain ? -1 : (b == tsvgMain ? 1 : a.compareTo(b)));
@@ -83,7 +83,7 @@ Uint8List writeZip(Map<String, List<int>> entries) {
   return Uint8List.fromList(ZipEncoder().encode(arc));
 }
 
-/// A source from .tsvgz bytes.
+/// A source from .tsvg.zip bytes.
 TsvgMapSource packageSource(Uint8List bytes) {
   final files = readZip(bytes);
   return TsvgMapSource(utf8.decode(files[tsvgMain]!), files);

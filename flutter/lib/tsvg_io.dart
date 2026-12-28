@@ -1,4 +1,4 @@
-/// dart:io helpers (not for web): open a .tsvg next to its files, or a .tsvgz.
+/// dart:io helpers (not for web): open a .tsvg next to its files, or a .tsvg.zip.
 library;
 
 import 'dart:convert';
@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import 'tsvg_core.dart';
 
-/// Opens [path]: a .tsvgz package or a .tsvg document whose relative paths
+/// Opens [path]: a .tsvg.zip package or a .tsvg document whose relative paths
 /// resolve against its directory.
 Future<TsvgSource> openTsvgFile(String path) async {
   final bytes = await File(path).readAsBytes();

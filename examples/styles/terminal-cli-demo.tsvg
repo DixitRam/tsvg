@@ -138,9 +138,9 @@
       <sfx at="4.6" src="blip"/>
       <use ref="win"/>
       <text x="210.0" y="200" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$path" text="~/videos"/><text x="404.4" y="200" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$ok" text="{'$'}"/>
-      <text x="447.6" y="200" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="tsvg pack intro.tsvg -o intro.tsvgz" at="0.8"><anim prop="reveal" from="0" to="1" dur="1.6" ease="linear"/></text>
+      <text x="447.6" y="200" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="tsvg pack intro.tsvg -o intro.tsvg.zip" at="0.8"><anim prop="reveal" from="0" to="1" dur="1.6" ease="linear"/></text>
       <sfx at="0.8" src="typing" vol="0.5"/>
-      <text x="210.0" y="258" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="intro.tsvgz" at="3.0"/>
+      <text x="210.0" y="258" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="intro.tsvg.zip" at="3.0"/>
       <text x="210.0" y="316" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$muted" text="├── main.tsvg              18 KB" at="3.3"/>
       <text x="210.0" y="374" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$muted" text="├── fonts/Inter.ttf       304 KB" at="3.5"/>
       <text x="210.0" y="432" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$muted" text="├── images/fractal.jpg    211 KB" at="3.7"/>
@@ -156,7 +156,7 @@
       <sfx at="7.4" src="ding"/>
       <use ref="win"/>
       <text x="210.0" y="200" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$path" text="~/videos"/><text x="404.4" y="200" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$ok" text="{'$'}"/>
-      <text x="447.6" y="200" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="tsvg export intro.tsvgz --captions -o intro.mp4" at="0.8"><anim prop="reveal" from="0" to="1" dur="2.0" ease="linear"/></text>
+      <text x="447.6" y="200" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="tsvg export intro.tsvg.zip --captions -o intro.mp4" at="0.8"><anim prop="reveal" from="0" to="1" dur="2.0" ease="linear"/></text>
       <sfx at="0.8" src="typing" vol="0.5"/>
       <text x="210.0" y="258" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$muted" text="export: 1245 frames · 1920×1080 @ 30 fps · landscape" at="3.2"/>
       <group at="3.6"><text x="210.0" y="316" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$muted" text="frames"/><rect x="555.6" y="304" w="864.0" h="24" r="4" fill="$bar"/><rect x="555.6" y="304" w="=864.0*clamp((T - 3.6)/3.6, 0, 1)" h="24" r="4" fill="$ok"/><text x="1441.2" y="316" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="{fmt(100*clamp((T - 3.6)/3.6, 0, 1), 0)}%"/></group>
@@ -178,7 +178,7 @@
       <text x="210.0" y="258" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="validate   check a file, every variant" at="1.8"/>
       <text x="210.0" y="316" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="bake       record the narration (Kokoro, Sarvam)" at="2.0"/>
       <text x="210.0" y="374" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="render     one frame to PNG" at="2.2"/>
-      <text x="210.0" y="432" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="pack       one .tsvgz with every asset" at="2.4"/>
+      <text x="210.0" y="432" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="pack       one .tsvg.zip with every asset" at="2.4"/>
       <text x="210.0" y="490" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$fg" text="export     MP4, with captions if you like" at="2.6"/>
       <rect x="=210 + 21.6*(11 + 11*clamp((T - 0.6)/0.8, 0, 1))" y="179" w="21.6" h="42" fill="$fg" opacity="0.85" at="0.0" dur="1.7000000000000002"/>
       <group at="3.2"><text x="210.0" y="548" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$path" text="~/videos"/><text x="404.4" y="548" size="36" size.retro="54" font="JetBrains Mono" font.retro="VT323" fill="$ok" text="{'$'}"/><rect x="447.6" y="527" w="21.6" h="42" fill="$fg" opacity="=fract(T*1.1) &lt; 0.55 ? 0.85 : 0"/></group>

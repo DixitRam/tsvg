@@ -115,5 +115,225 @@
     "file": "examples/features/features.tsvg",
     "t": 24.5,
     "layout": "landscape"
+  },
+  {
+    "name": "lib-report-list",
+    "file": "examples/libs/report.tsvg",
+    "t": 9,
+    "layout": "landscape"
+  },
+  {
+    "name": "lib-report-shot-portrait",
+    "file": "examples/libs/report.tsvg",
+    "t": 14,
+    "layout": "portrait"
+  },
+  {
+    "name": "lib-explainer-stat-ink",
+    "file": "examples/libs/explainer.tsvg",
+    "t": 21.5,
+    "layout": "landscape",
+    "opts": {
+      "theme": "ink"
+    }
+  },
+  {
+    "name": "layout-cards",
+    "file": "examples/layout/layout.tsvg",
+    "t": 3.5,
+    "layout": "landscape"
+  },
+  {
+    "name": "layout-grid-portrait",
+    "file": "examples/layout/layout.tsvg",
+    "t": 10.5,
+    "layout": "portrait"
+  },
+  {
+    "name": "layout-justify-light",
+    "file": "examples/layout/layout.tsvg",
+    "t": 20,
+    "layout": "landscape",
+    "opts": {
+      "theme": "light"
+    }
+  },
+  {
+    "name": "timing-cue",
+    "file": "examples/layout/layout.tsvg",
+    "t": 26.5,
+    "layout": "landscape"
+  },
+  {
+    "name": "text-rich",
+    "file": "examples/text/text.tsvg",
+    "t": 4,
+    "layout": "landscape"
+  },
+  {
+    "name": "text-split-mid",
+    "file": "examples/text/text.tsvg",
+    "t": 8.75,
+    "layout": "landscape"
+  },
+  {
+    "name": "text-path-portrait",
+    "file": "examples/text/text.tsvg",
+    "t": 17,
+    "layout": "portrait"
+  },
+  {
+    "name": "trans-push",
+    "file": "examples/text/text.tsvg",
+    "t": 7.25,
+    "layout": "landscape"
+  },
+  {
+    "name": "trans-iris-light",
+    "file": "examples/text/text.tsvg",
+    "t": 14.6,
+    "layout": "landscape",
+    "opts": {
+      "theme": "light"
+    }
+  },
+  {
+    "name": "trans-zoom",
+    "file": "examples/text/text.tsvg",
+    "t": 20.6,
+    "layout": "landscape"
+  },
+  {
+    "name": "charts-bars",
+    "file": "examples/charts/charts.tsvg",
+    "t": 1.4,
+    "layout": "landscape"
+  },
+  {
+    "name": "charts-line-mid",
+    "file": "examples/charts/charts.tsvg",
+    "t": 8.6,
+    "layout": "landscape"
+  },
+  {
+    "name": "charts-donut-light",
+    "file": "examples/charts/charts.tsvg",
+    "t": 14.6,
+    "layout": "landscape",
+    "opts": {
+      "theme": "light"
+    }
+  },
+  {
+    "name": "charts-kpis-portrait",
+    "file": "examples/charts/charts.tsvg",
+    "t": 21.8,
+    "layout": "portrait"
+  },
+  {
+    "name": "video-full",
+    "file": "examples/video/video.tsvg",
+    "t": 3,
+    "layout": "landscape",
+    "skip": [
+      "flutter"
+    ]
+  },
+  {
+    "name": "video-layout",
+    "file": "examples/video/video.tsvg",
+    "t": 10,
+    "layout": "landscape",
+    "skip": [
+      "flutter"
+    ]
+  },
+  {
+    "name": "fx-grade",
+    "file": "examples/fx/fx.tsvg",
+    "t": 2.2,
+    "layout": "landscape"
+  },
+  {
+    "name": "fx-looks",
+    "file": "examples/fx/fx.tsvg",
+    "t": 9.5,
+    "layout": "landscape"
+  },
+  {
+    "name": "fx-skew-portrait",
+    "file": "examples/fx/fx.tsvg",
+    "t": 15.5,
+    "layout": "portrait"
+  },
+  {
+    "name": "fx-beats",
+    "file": "examples/fx/fx.tsvg",
+    "t": 22.4,
+    "layout": "landscape",
+    "skip": [
+      "flutter"
+    ]
+  },
+  {
+    "name": "report-flow",
+    "file": "templates/report-scenes.tsvg",
+    "t": 11,
+    "layout": "landscape"
+  },
+  {
+    "name": "report-flow-portrait",
+    "file": "templates/report-scenes.tsvg",
+    "t": 11,
+    "layout": "portrait"
+  },
+  {
+    "name": "report-diff",
+    "file": "templates/report-scenes.tsvg",
+    "t": 20,
+    "layout": "landscape"
+  },
+  {
+    "name": "report-tech-flow",
+    "file": "templates/report.tsvg",
+    "t": 8.5,
+    "layout": "landscape"
+  },
+  {
+    "name": "report-tech-code-dark",
+    "file": "templates/report.tsvg",
+    "t": 17,
+    "layout": "landscape",
+    "opts": {
+      "theme": "tm-dark"
+    }
+  },
+  {
+    "name": "explain-arch",
+    "file": "templates/explain.tsvg",
+    "t": 10,
+    "layout": "landscape"
+  },
+  {
+    "name": "explain-seq",
+    "file": "templates/explain.tsvg",
+    "t": 19,
+    "layout": "landscape"
+  },
+  {
+    "name": "explain-code-light",
+    "file": "templates/explain.tsvg",
+    "t": 27,
+    "layout": "portrait",
+    "opts": {
+      "theme": "light"
+    }
+  },
+  {
+    "name": "icons-grid",
+    "file": "examples/libs/icons.tsvg",
+    "t": 1,
+    "layout": "landscape",
+    "width": 960
   }
 ]

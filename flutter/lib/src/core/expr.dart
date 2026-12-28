@@ -12,6 +12,22 @@ abstract interface class TsvgDataHost {
 
   /// `s('id')` (0.2.2): the string in the current language.
   String stringOf(String id, Env env);
+
+  /// `aspect('src')` (0.4): width / height of a loaded image, by asset id or path.
+  Map<String, double> get aspects;
+}
+
+/// A `<say>` line's place inside its scene (scene-relative seconds), for `cue()` / `cueEnd()`.
+class TsvgCue {
+  const TsvgCue(this.at, this.end);
+  final double at, end;
+}
+
+/// A timed scene as seen by expressions: its id and its say cues, by key and by
+/// index among the enabled lines ("0", "1", …).
+abstract interface class TsvgCueHost {
+  String? get id;
+  Map<String, TsvgCue> get cues;
 }
 
 /// Evaluation environment of one node (see `makeEnv` in the reference).
@@ -23,6 +39,7 @@ class Env {
     required this.tags,
     required this.fns,
     required this.vars,
+    this.scene,
   });
 
   /// The parsed document (typed as Object to keep this file free of model imports).
@@ -33,9 +50,16 @@ class Env {
   final Map<String, UserFn> fns;
   final Map<String, Object?> vars;
 
+  /// The scene being drawn (for `cue()` / `cueEnd()`); null outside scenes.
+  final TsvgCueHost? scene;
+
   /// Same env with [vars] replaced.
   Env withVars(Map<String, Object?> v) =>
-      Env(doc: doc, opts: opts, theme: theme, tags: tags, fns: fns, vars: v);
+      Env(doc: doc, opts: opts, theme: theme, tags: tags, fns: fns, vars: v, scene: scene);
+
+  /// Same env inside scene [s].
+  Env withScene(TsvgCueHost? s, Map<String, Object?> v) =>
+      Env(doc: doc, opts: opts, theme: theme, tags: tags, fns: fns, vars: v, scene: s);
 }
 
 typedef Expr = Object? Function(Env env);
@@ -99,6 +123,13 @@ final Map<String, Object? Function(List<Object?> a)> builtins = {
     final d = _n(a, 1);
     return jsFixed(_n(a, 0), truthy(d) ? d.truncate() : 0);
   },
+  // 0.7: fixed decimals with thousands separators: 12840 → 12,840
+  'commas': (a) {
+    final d = _n(a, 1);
+    final parts = jsFixed(_n(a, 0), truthy(d) ? d.truncate() : 0).split('.');
+    final head = parts[0].replaceAll(RegExp(r'\B(?=(\d{3})+(?!\d))'), ',');
+    return parts.length > 1 && parts[1].isNotEmpty ? '$head.${parts[1]}' : head;
+  },
   'str': (a) => toStr(_a(a, 0)),
   'rgba': (a) =>
       'rgba(${numStr(jsRound(_n(a, 0)))},${numStr(jsRound(_n(a, 1)))},${numStr(jsRound(_n(a, 2)))},${_a(a, 3) == null ? '1' : toStr(a[3])})',
@@ -109,7 +140,31 @@ final Map<String, Object? Function(List<Object?> a)> builtins = {
     return rand01(n.isNaN ? 0 : n);
   },
   'noise': (a) => noise1(_n(a, 0)),
+  // 0.4: i-th number of a "0.1 0.2 0.3" list (index wraps), and a picture of aspect a fitted inside bw × bh
+  'num': (a) {
+    final p = toStr(_a(a, 0)).trim().split(RegExp(r'[\s,]+'));
+    final i = _n(a, 1);
+    final k = i.isFinite ? (i.floorToDouble() % p.length).toInt() : 0;
+    final v = double.tryParse(p[k]);
+    return v == null || v.isNaN ? 0.0 : v;
+  },
+  'fitw': (a) => jsMin([_n(a, 1), _n(a, 2) * _n(a, 0)]),
+  'fith': (a) => jsMin([_n(a, 1) / _n(a, 0), _n(a, 2)]),
 };
+
+final RegExp _numericItem = RegExp(r'^-?[0-9]*\.?[0-9]+$');
+
+/// nth('a | b | c', i) or nth('\$accent, #f00', i): i-th item (index wraps);
+/// `\$tokens` resolve through the theme, numeric items become numbers.
+Object? _nth(List<Object?> vals, Env env) {
+  final sl = toStr(vals.isEmpty ? null : vals[0]);
+  final items = [for (final x in sl.split(sl.contains('|') ? '|' : ',')) x.trim()];
+  final i = vals.length > 1 ? toNum(vals[1]) : 0.0;
+  final fi = i.isFinite ? i.floorToDouble() : 0.0;
+  final it = items[(fi % items.length).toInt()];
+  if (it.startsWith(r'$')) return lookup(env, it);
+  return _numericItem.hasMatch(it) ? double.parse(it) : it;
+}
 
 /// `rand(seed)` = fract(sin(seed·12.9898 + 78.233)·43758.5453), with JS's sin.
 double rand01(double n) {
@@ -135,6 +190,32 @@ Object? _dataFn(String name, List<Object?> vals, Env env) {
   if (!i.isFinite || list.isEmpty) return null;
   // Dart's % on doubles is already the non-negative (wrapping) modulo
   return list[(i.floorToDouble() % list.length).toInt()];
+}
+
+/// Time lists (0.9: beats, cues): `since(t, 'id')` seconds since the last time ≤ t (1e9 before the first),
+/// `idx(t, 'id')` how many times are ≤ t, `pulse(t, 'id', decay)` 1 on each time fading with
+/// exp(−(t − last) / decay) (decay ≤ 0 or missing = 0.25; 0 before the first).
+Object? _timeListFn(String name, List<Object?> vals, Env env) {
+  final host = env.doc;
+  final key = toStr(vals.length > 1 ? vals[1] : null);
+  final list = host is TsvgDataHost ? host.data[key] : null;
+  if (list == null) throw TsvgError('unknown data $key');
+  final t = toNum(vals.isEmpty ? null : vals[0]);
+  var lo = 0, hi = list.length;
+  while (lo < hi) {
+    final mid = (lo + hi) >> 1;
+    if (toNum(list[mid]) <= t) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  if (name == 'idx') return lo.toDouble();
+  final dt = lo > 0 ? t - toNum(list[lo - 1]) : double.infinity;
+  if (name == 'since') return lo > 0 ? dt : 1e9;
+  if (lo == 0) return 0.0;
+  final dv = vals.length > 2 ? toNum(vals[2]) : double.nan;
+  return math.exp(-dt / (dv > 0 ? dv : 0.25));
 }
 
 class _Tok {
@@ -286,11 +367,29 @@ Expr compileExpr(String src) {
         final builtin = builtins[name];
         return (env) {
           final vals = [for (final a in args) a(env)];
+          if (name == 'since' || name == 'idx' || name == 'pulse') return _timeListFn(name, vals, env);
           if (name == 'data' || name == 'count') return _dataFn(name, vals, env);
           if (name == 's') {
             final host = env.doc;
             if (host is! TsvgDataHost) throw TsvgError('unknown string @${toStr(vals.isEmpty ? null : vals[0])}');
             return host.stringOf(toStr(vals.isEmpty ? null : vals[0]), env);
+          }
+          if (name == 'nth') return _nth(vals, env);
+          if (name == 'cue' || name == 'cueEnd') {
+            final sc = env.scene;
+            final k = vals.isEmpty ? null : vals[0];
+            final c = sc?.cues[toStr(k)];
+            if (c == null) {
+              throw TsvgError(sc != null
+                  ? 'no <say> "${toStr(k)}" in scene ${toStr(sc.id)} (cue takes a say id or 0, 1, …)'
+                  : '$name() works inside a scene');
+            }
+            return name == 'cue' ? c.at : c.end;
+          }
+          if (name == 'aspect') {
+            final host = env.doc;
+            final v = host is TsvgDataHost ? host.aspects[toStr(vals.isEmpty ? null : vals[0])] : null;
+            return v ?? (vals.length > 1 ? toNum(vals[1]) : 1.6);
           }
           if (builtin != null) return builtin(vals);
           final f = env.fns[name];

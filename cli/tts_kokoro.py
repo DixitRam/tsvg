@@ -2,7 +2,7 @@
 
 stdin: JSON list of {"text", "voice", "lang", "speed", "out"} — writes one WAV per item.
 stdout: JSON list of durations in seconds.
-Model files: $TSVG_KOKORO_DIR or ~/.cache/explainer-video/py/models or ~/.config/cutaway/kokoro
+Model files: $TSVG_KOKORO_DIR (set by the CLI; cli/deps.mjs downloads them on first use into ~/.cache/tsvg/kokoro)
 (kokoro-v1.0.onnx + voices-v1.0.bin from github.com/thewh1teagle/kokoro-onnx releases).
 """
 import json, os, sys
@@ -12,7 +12,7 @@ from kokoro_onnx import Kokoro
 
 
 def model_dir():
-    for d in [os.environ.get("TSVG_KOKORO_DIR"), "~/.cache/explainer-video/py/models", "~/.config/cutaway/kokoro"]:
+    for d in [os.environ.get("TSVG_KOKORO_DIR"), "~/.cache/tsvg/kokoro", "~/.cache/explainer-video/py/models", "~/.config/cutaway/kokoro"]:
         if d and os.path.exists(os.path.join(os.path.expanduser(d), "kokoro-v1.0.onnx")):
             return os.path.expanduser(d)
     sys.exit("kokoro-v1.0.onnx not found; set TSVG_KOKORO_DIR")

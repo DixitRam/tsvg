@@ -1,12 +1,34 @@
-# TSVG: Timeseries Scalable Vector Graphics
+# TSVG — video as a document
 
-**A video format that is a document, not pixels.** A `.tsvg` file is XML: vector shapes, text, images and sound on a timeline, plus the options a viewer may choose. An engine draws every frame live, so the same small file:
+**TSVG (Timeseries Scalable Vector Graphics) is a video format for videos that are written, not filmed.** A `.tsvg` file is a small XML document: shapes, text, pictures, clips and narration on a timeline. A player draws every frame live, in the browser or in Flutter. Nothing is rendered or encoded, ever.
 
-- stays **sharp at any zoom** and any screen density,
-- plays in **several languages, audio mixes, themes and layouts** (portrait/landscape). The demo is 24 videos in one 13 KB document,
-- has **real video controls**: timeline with chapters, ±10 s, speed, captions, scrub previews,
-- contains **no HTML and no JavaScript**, so native engines (web, Flutter, …) can play it safely,
-- is **cheap to make and to change**. It is easy for people and AI agents to write, and editing a line changes the video. No re-encoding.
+It was built for AI agents that explain their work as short videos, and for apps that ship tutorials that change every week.
+
+▶ [**Why TSVG** (2½ min, made with TSVG)](https://panth977.github.io/tsvg/apps/playground/?doc=../../examples/why/why.tsvg) · [Style gallery](https://panth977.github.io/tsvg/apps/gallery/) · [Playground](https://panth977.github.io/tsvg/apps/playground/) · [Spec](https://panth977.github.io/tsvg/spec/) · [JSR](https://jsr.io/@panth977/tsvg)
+
+## Why
+
+Agents produce a lot of output, and people have to take it in.
+
+1. **Text and Markdown** came first. Too much to read, and slow.
+2. **HTML pages, diagrams and interactive explainers** were a big step up. They are great as sandboxes and as reference docs, but an explanation that needs depth (how a flow works, what changed and why) still leaves the reader to put it together.
+3. **Video** is where the depth fits: a picture that builds while a voice explains it. Most of our agent output is video now.
+
+The catch was the cost. The usual pipeline (the agent writes HTML for every frame, a headless browser renders it, ffmpeg encodes an MP4, then someone watches) burns minutes of CPU for a video that is mostly boxes, arrows and text. Change one word, or the colours, and every frame renders again. The same problem hits product tutorials: a prototype changes daily, and an MP4 is stale the day after it is cut.
+
+TSVG skips the pipeline. The document **is** the video:
+
+| | MP4 pipeline (HTML → frames → encode) | TSVG |
+| --- | --- | --- |
+| Make a 1-minute explainer | write HTML, render ~1,800 frames, encode | write ~100 lines of XML, done |
+| Change a word or a colour | render and encode again | edit the line |
+| Light / dark, portrait / landscape, English / Gujarati | one file per variant | **one file**, chosen while it plays |
+| Narration in another language | re-record, re-render | another `<s>` string; timing follows the voice |
+| Sharp on a 4K screen or zoomed in | only if rendered at 4K | always: it is vectors |
+| Size | megabytes | kilobytes (the demo: 24 variants in one 17 KB document) |
+| Agent tokens | every style written out, every time | import a library, write only the content |
+
+## What it looks like
 
 ```xml
 <tsvg version="0.1" title="@title">
@@ -15,7 +37,7 @@
   <themes><theme id="dark" bg="#0e1117" fg="#eef1f7" accent="#7aa2ff"/></themes>
   <strings><s id="title" en="Hello" gu="નમસ્તે"/><s id="vo1" en="Hello, world." gu="નમસ્તે, દુનિયા."/></strings>
   <timeline>
-    <scene id="intro" dur="5" chapter="@title">
+    <scene id="intro" dur="auto" chapter="@title">
       <say at="0.5" text="@vo1"/>
       <text x="=W/2" y="=H/2" size="160" size.portrait="120" weight="800" align="center" text="@title" fill="$accent">
         <anim prop="opacity" from="0" to="1" dur="0.8"/>
@@ -25,182 +47,109 @@
 </tsvg>
 ```
 
-## What's here
+With a library the same idea gets shorter. An agent writes only the content and imports the look:
 
-| Path | What |
-| --- | --- |
-| [`spec/index.html`](spec/index.html) | The specification (TSVG 0.1 draft) |
-| [`web/`](web) | Reference engine: `tsvg-core.js` (parser, expression language, renderer, validator), `tsvg-player.js` (player with controls and an audio mixer), `tsvg-zip.js` (`.tsvgz` packages). No dependencies. |
-| [`cli/tsvg.mjs`](cli/tsvg.mjs) | `validate`, `info`, `pack`, `unpack`, `bake` (TTS per language), `render` (PNG), `export` (MP4), `test` (golden frames), `serve` |
-| [`flutter/`](flutter) | Flutter engine and player widget |
-| [`playground/`](playground) | Edit a TSVG and watch it play |
-| [`examples/demo/`](examples/demo) | The demo: 6 scenes, en + gu voices, gradients, masks, clip, shadow, fonts, a photo |
-| [`skill/tsvg/SKILL.md`](skill/tsvg/SKILL.md) | Agent skill: how an AI agent writes, checks and ships a TSVG video |
-| [`tests/`](tests) | Conformance cases and golden frames |
-
-## For agents (and people in a hurry)
-
-```sh
-tsvg new my-report                 # template with fonts, music and a screenshot slot; edit the <strings> block
-tsvg check my-report/my-report.tsvg  # compiler: errors with line numbers + "did you mean", off-frame / overlapping text
-tsvg make  my-report/my-report.tsvg  # check → bake voices → contact sheets (one PNG per layout) → my-report.tsvgz
-tsvg styles                        # 60 style templates; tsvg new <dir> --style <id>
+```xml
+<tsvg version="0.3" title="Login flow">
+  <import src="tsvg:report" as="r"/>
+  <timeline>
+    <r:title title="How login works" sub="Three hops, one cookie" say="Here is what happens when you sign in."/>
+    <r:flow nodes="Browser | API | Auth service" arrows="POST /login | verify" say="The browser posts to the API, which asks the auth service."/>
+    <r:code file="api/login.ts" lang="ts" hl="3" code="…" say="This is the line that sets the cookie."/>
+    <r:sum text="One request, one cookie, no session table." say="That's the whole flow."/>
+  </timeline>
+</tsvg>
 ```
-No rendering or encoding: `make` takes seconds. The agent skill is in [`skill/tsvg/SKILL.md`](skill/tsvg/SKILL.md).
+
+## What you get
+
+- **Decided at play time, not at render time.** Layouts (portrait, landscape, square), themes (light, dark, your brand), languages, audio mixes and any option you define are chosen by the viewer. A scene with `dur="auto"` lasts as long as its narration in the chosen language.
+- **Real video controls.** Timeline with chapters, ±10 s, speed, captions, scrub previews, fullscreen, zoom.
+- **Libraries.** Package components, themes, fonts and music as a `.tsvgl` library, publish it anywhere (JSR, a URL, a file), import it in one line. Built in: `report`, `tech`, `explainer`, `charts`, `icons` (2,104 Lucide icons), `fx`, `base`.
+- **Real media when you need it.** Pictures, screenshots, video clips, fonts, music and baked voice clips ride along in the package.
+- **One shareable file.** `.tsvg.zip` is a plain zip with an `index.html` inside: unzip it and it plays in any browser. Or hand the zip to the web or Flutter player.
+- **Safe to play.** A plain TSVG document holds no HTML and no JavaScript, so a native engine can play untrusted files.
+- **JavaScript when you ask for it.** Optional [web mode](docs/web-mode.md) lets a document use GSAP, Three.js (3D) and sound made in code. It is off unless a page allows it, plays only in the web player, and exports to MP4.
+- **Two engines, same frames.** The reference engine in JavaScript (`web/`) and a native Flutter / Dart engine (`flutter/`) draw the same pixels; golden tests keep them in step.
+- **Tools for agents.** `tsvg check` reports errors with line numbers and "did you mean", off-frame and overlapping text. `tsvg preview` writes contact sheets an agent can look at. No browser window, no screen recording.
 
 ## Quick start
 
+**Make a video with an AI agent (Claude Code).** This repository is a Claude Code plugin:
+
+```
+/plugin marketplace add Panth977/tsvg
+/plugin install tsvg@tsvg
+```
+Then ask: *"make a TSVG video explaining our login flow"*. The `tsvg` skill picks a style, writes the document, checks it, bakes the voice and packs a `.tsvg.zip`. Skills: [`tsvg`](skills/tsvg/SKILL.md), [`tech-explainer`](skills/tech-explainer/SKILL.md), [`codebase-explainer`](skills/codebase-explainer/SKILL.md). On claude.ai, upload the `tsvg-video` skill (`npm run build` → `dist/tsvg-video.zip`) and videos play inside artifacts.
+
+**Make one by hand.**
+
 ```sh
-npm install                                   # playwright-core, for render/export/test (uses your installed Chrome)
-node cli/tsvg.mjs serve .                     # http://127.0.0.1:4380/playground/ and /spec/
-node cli/tsvg.mjs validate examples/demo/demo.tsvg
-node cli/tsvg.mjs render examples/demo/demo.tsvg -t 30 --lang gu --layout portrait -o frame.png
-node cli/tsvg.mjs pack examples/demo/demo.tsvg -o demo.tsvgz                 # the .tsvgz carries index.html: unzip, open it, it plays
-node cli/tsvg.mjs pack examples/demo/demo.tsvg --html demo.html          # one offline page, plays in any browser
-node cli/tsvg.mjs export examples/demo/demo.tsvg --lang gu --layout portrait --captions -o demo.mp4
-npm test
+git clone https://github.com/Panth977/tsvg && cd tsvg
+node cli/tsvg.mjs new my-video                 # a starter document (or --style <id>, see `tsvg styles`)
+node cli/tsvg.mjs watch my-video/my-video.tsvg # live preview that reloads on every save
+node cli/tsvg.mjs make  my-video/my-video.tsvg # check → bake narration → preview sheets → my-video.tsvg.zip
 ```
+No `npm install` needed. Optional parts install themselves on first use into `~/.cache/tsvg`: `playwright-core` for checks and previews (drives your installed Chrome), and a Kokoro voice for narration. `tsvg setup` installs them ahead of time. Details: [docs/tools.md](docs/tools.md).
 
-Install or load from a CDN ([JSR: @panth977/tsvg](https://jsr.io/@panth977/tsvg)):
-
-```ts
-import { TSVGPlayer, TSVG, TSVGZip } from "jsr:@panth977/tsvg";            // Deno / bundlers (npx jsr add @panth977/tsvg)
-import { TSVGPlayer } from "https://esm.sh/jsr/@panth977/tsvg@0.3.4";     // any browser, no build
-```
-```html
-<script src="https://esm.sh/jsr/@panth977/tsvg@0.3.4/dist/tsvg.js?raw"></script>  <!-- classic script: window.TSVG, TSVGZip, TSVGPlayer -->
-```
-
-Embed the player:
+**Play one in a web page.**
 
 ```html
-<script src="web/tsvg-core.js"></script><script src="web/tsvg-zip.js"></script><script src="web/tsvg-player.js"></script>
+<script src="https://esm.sh/jsr/@panth977/tsvg@0/dist/tsvg.js?raw"></script>
 <div id="v" style="width:960px;aspect-ratio:16/9"></div>
-<script>new TSVGPlayer(document.getElementById('v')).open('demo.tsvgz');</script>
+<script>new TSVGPlayer(document.getElementById('v')).open('my-video.tsvg.zip');</script>
 ```
+`@0` always serves the newest 0.x release (esm.sh re-checks every 10 minutes), so fixes reach every page without editing it. Pin an exact version (`@panth977/tsvg@0.14.3`) when a page must never change; pages that cannot fetch (claude.ai artifacts) use `https://cdn.jsdelivr.net/npm/@dixitram/tsvg@0/tsvg.js` the same way.
 
-## Style gallery
+Or `import { TSVGPlayer, TSVG, TSVGZip } from "jsr:@panth977/tsvg"` (Deno, bundlers: `npx jsr add @panth977/tsvg`).
 
-<!-- styles:start -->
-**60 styles**, each a ~1-minute TSVG video with narration. ▶ [Open the gallery](https://panth977.github.io/tsvg/gallery/) to play any of them in the browser (click a thumbnail).
+**Play one in Flutter.**
 
-#### Product & software
+```dart
+import 'package:tsvg/tsvg.dart';
+final source = await openTsvgAsset('assets/demo.tsvg.zip');
+TsvgPlayer(source: source, autoplay: true, options: {'lang': 'gu', 'theme': 'dark'});
+```
+Add it as a git dependency (`path: flutter`). See [flutter/README.md](flutter/README.md).
 
-<table><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#product-screenshot-tour"><img src="examples/styles/thumbs/product-screenshot-tour.jpg" alt="Product screenshot tour"></a><br><b>Product screenshot tour</b><br><sub>Real screenshots in a browser frame: camera zooms into regions, a spotlight dims the rest, highlight boxes and callout pills with arrows. · 59 s · <a href="examples/styles/product-screenshot-tour.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#screencast-cursor"><img src="examples/styles/thumbs/screencast-cursor.jpg" alt="Screencast tutorial"></a><br><b>Screencast tutorial</b><br><sub>Screen-recording look: a vector cursor glides and clicks with ripples, typed input, a dropdown, drag and drop, REC badge and step captions. · 61 s · <a href="examples/styles/screencast-cursor.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#feature-onboarding"><img src="examples/styles/thumbs/feature-onboarding.jpg" alt="App onboarding carousel"></a><br><b>App onboarding carousel</b><br><sub>Onboarding pages: big friendly illustrations, a title and one line, stretching page dots, Skip/Next and swipe transitions. · 55 s · <a href="examples/styles/feature-onboarding.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#release-notes"><img src="examples/styles/thumbs/release-notes.jpg" alt="Release notes"></a><br><b>Release notes</b><br><sub>What's new in v0.2: a version badge, a changelog with NEW/IMPROVED/FIXED chips, a live demo per entry and a before/after wipe. · 57 s · <a href="examples/styles/release-notes.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#qa-bug-walkthrough"><img src="examples/styles/thumbs/qa-bug-walkthrough.jpg" alt="QA bug walkthrough"></a><br><b>QA bug walkthrough</b><br><sub>A bug report as a video: ticket header, environment chips, repro steps beside a phone, expected vs actual, root cause and verdict stamps. · 66 s · <a href="examples/styles/qa-bug-walkthrough.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#mobile-app-walkthrough"><img src="examples/styles/thumbs/mobile-app-walkthrough.jpg" alt="Mobile app walkthrough"></a><br><b>Mobile app walkthrough</b><br><sub>A vector phone holds a real screenshot and vector screens: taps with ripples, slides, a bottom sheet and a turn to landscape. · 56 s · <a href="examples/styles/mobile-app-walkthrough.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#dashboard-kpi-tour"><img src="examples/styles/thumbs/dashboard-kpi-tour.jpg" alt="Dashboard KPI tour"></a><br><b>Dashboard KPI tour</b><br><sub>Analytics dashboard: KPI cards count up, sparklines and a 30-day line draw, bars grow, and a spotlight focuses one panel at a time. · 58 s · <a href="examples/styles/dashboard-kpi-tour.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#code-walkthrough"><img src="examples/styles/thumbs/code-walkthrough.jpg" alt="Code walkthrough"></a><br><b>Code walkthrough</b><br><sub>An editor in JetBrains Mono with token colours, a moving line highlight, annotations beside lines and a unified diff that pushes lines down. · 62 s · <a href="examples/styles/code-walkthrough.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#terminal-cli-demo"><img src="examples/styles/thumbs/terminal-cli-demo.jpg" alt="Terminal CLI demo"></a><br><b>Terminal CLI demo</b><br><sub>Terminal recording: typed commands with a block cursor, output lines, progress bars and a success tick; modern or retro green CRT theme. · 63 s · <a href="examples/styles/terminal-cli-demo.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#architecture-diagram"><img src="examples/styles/thumbs/architecture-diagram.jpg" alt="Architecture diagram"></a><br><b>Architecture diagram</b><br><sub>Blueprint system diagram: services pop in, arrows draw on, packets flow along curves, and the camera zooms into one service to open it up. · 62 s · <a href="examples/styles/architecture-diagram.tsvg">source</a></sub></td>
-</tr></table>
+## Docs
 
-#### Education & science
+| | |
+| --- | --- |
+| [Spec](https://panth977.github.io/tsvg/spec/) ([source](spec/index.html)) | The format: document structure, expressions, nodes, animation, audio, libraries, packages |
+| [docs/authoring.md](docs/authoring.md) | Writing TSVG: libraries, layout and timing without numbers, rich text, transitions, clips, effects, beats |
+| [docs/web-mode.md](docs/web-mode.md) | Web mode: JavaScript in a document (GSAP, Three.js, sound), and how a page allows it |
+| [docs/tools.md](docs/tools.md) | The CLI, live preview, visual editor, captions, packing, voices (Kokoro, tiny-voca, Sarvam) |
+| [docs/styles.md](docs/styles.md) | 62 ready-made styles with thumbnails |
+| [docs/edit-kit.md](docs/edit-kit.md) | 776 kinds of video from a popular MP4 skill bundle, rated against TSVG (69% native) |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
 
-<table><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#math-animation-dark"><img src="examples/styles/thumbs/math-animation-dark.jpg" alt="Dark maths animation"></a><br><b>Dark maths animation</b><br><sub>Axes draw on, a sine curve traces, a tangent slides and the slope becomes cosine; coloured equation terms and path morphs. · 57 s · <a href="examples/styles/math-animation-dark.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#whiteboard-drawing"><img src="examples/styles/thumbs/whiteboard-drawing.jpg" alt="Whiteboard drawing"></a><br><b>Whiteboard drawing</b><br><sub>Marker doodles draw stroke by stroke with handwritten notes: how habits stick, from cue to routine to reward. · 66 s · <a href="examples/styles/whiteboard-drawing.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#chalkboard-lesson"><img src="examples/styles/thumbs/chalkboard-lesson.jpg" alt="Chalkboard lesson"></a><br><b>Chalkboard lesson</b><br><sub>Green board, dusty chalk handwriting, pie diagrams, underlines and a circled answer: adding fractions step by step. · 69 s · <a href="examples/styles/chalkboard-lesson.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#science-diagram"><img src="examples/styles/thumbs/science-diagram.jpg" alt="Labelled science diagram"></a><br><b>Labelled science diagram</b><br><sub>The water cycle built up part by part: numbered callouts with leader lines, flow arrows, rain and rivers in motion. · 62 s · <a href="examples/styles/science-diagram.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#physics-simulation"><img src="examples/styles/thumbs/physics-simulation.jpg" alt="Physics simulation"></a><br><b>Physics simulation</b><br><sub>Live motion from equations: a projectile with trace and vectors, a launch-angle sweep, pendulums with energy bars. · 66 s · <a href="examples/styles/physics-simulation.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#probability-visual"><img src="examples/styles/thumbs/probability-visual.jpg" alt="Probability visual"></a><br><b>Probability visual</b><br><sub>Coin grid with a live heads counter, dice combinations and histograms that grow from flat into a bell curve. · 66 s · <a href="examples/styles/probability-visual.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#quiz-countdown"><img src="examples/styles/thumbs/quiz-countdown.jpg" alt="Quiz countdown"></a><br><b>Quiz countdown</b><br><sub>Game-show quiz: question card, four answers, a countdown ring, a pop reveal with confetti and a running score. · 67 s · <a href="examples/styles/quiz-countdown.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#flashcards-bilingual"><img src="examples/styles/thumbs/flashcards-bilingual.jpg" alt="Bilingual flashcards (EN → GU)"></a><br><b>Bilingual flashcards (EN → GU)</b><br><sub>English → Gujarati flashcards that flip to word, pronunciation and an example sentence; English or Gujarati captions. · 68 s · <a href="examples/styles/flashcards-bilingual.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#step-by-step-howto"><img src="examples/styles/thumbs/step-by-step-howto.jpg" alt="Step-by-step how-to"></a><br><b>Step-by-step how-to</b><br><sub>Six numbered steps on a progress rail: terminal and browser illustrations, checklist ticks, light and dark themes. · 66 s · <a href="examples/styles/step-by-step-howto.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#mind-map"><img src="examples/styles/thumbs/mind-map.jpg" alt="Mind map"></a><br><b>Mind map</b><br><sub>A trip plan as a mind map: coloured branches grow from a central topic while the camera travels branch to branch. · 62 s · <a href="examples/styles/mind-map.tsvg">source</a></sub></td>
-</tr></table>
+## Repository
 
-#### News & data
+| Path | What |
+| --- | --- |
+| [`web/`](web) | Reference engine, no dependencies: `tsvg-core.js` (parser, expressions, renderer, validator), `tsvg-player.js` (player + audio mixer + in-browser voices), `tsvg-zip.js` (packages), `tsvg-web.js` (optional web mode) |
+| [`flutter/`](flutter) | Flutter / Dart engine and player widget, with an example app |
+| [`cli/`](cli) | The `tsvg` command (`tsvg.mjs`), live server, beat detection, optional-tool installer (`deps.mjs`) |
+| [`libs/`](libs) | Built-in libraries (`tsvg:report`, `tsvg:tech`, …) and their shared fonts and sounds |
+| [`spec/`](spec) | The specification |
+| [`skills/`](skills) | Agent skills shipped with the Claude Code plugin |
+| [`templates/`](templates) | What `tsvg new` starts from |
+| [`apps/`](apps) | Web pages: `editor` (`tsvg edit` / `tsvg watch`), `playground`, `gallery`, `claude-ai-skill` (source of `dist/tsvg-video.zip`) |
+| [`examples/`](examples) | Demo, feature tours, 62 styles, Edit Kit reels |
+| [`tests/`](tests) | Unit tests, conformance cases, golden frames |
+| [`scripts/`](scripts) | Builds: `dist/` bundle, icons, gallery tables, voice package, `version.mjs` |
 
-<table><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#collage-newsroom"><img src="examples/styles/thumbs/collage-newsroom.jpg" alt="Collage newsroom"></a><br><b>Collage newsroom</b><br><sub>Paper-texture collage: cut-out photos with tape, torn clippings, a highlighter over wire copy, red marker circles and a map pin. · 59 s · <a href="examples/styles/collage-newsroom.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#bar-chart-race"><img src="examples/styles/thumbs/bar-chart-race.jpg" alt="Bar chart race"></a><br><b>Bar chart race</b><br><sub>Ten countries' solar output 2015–2024: ranked bars slide past each other, driven by data() and a soft-rank <fn>, with a year counter. · 60 s · <a href="examples/styles/bar-chart-race.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#line-chart-reveal"><img src="examples/styles/thumbs/line-chart-reveal.jpg" alt="Line chart reveal"></a><br><b>Line chart reveal</b><br><sub>Global temperature 1880–2024: the line draws through a growing clip, a shaded area follows, annotations pop in, warming stripes close. · 66 s · <a href="examples/styles/line-chart-reveal.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#infographic-stats"><img src="examples/styles/thumbs/infographic-stats.jpg" alt="Infographic stats"></a><br><b>Infographic stats</b><br><sub>Food waste in numbers: big counters, plate and bin icon arrays, a donut chart and three labelled habit cards on flat colour blocks. · 64 s · <a href="examples/styles/infographic-stats.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#map-route"><img src="examples/styles/thumbs/map-route.jpg" alt="Map route"></a><br><b>Map route</b><br><sub>A 1497 sea voyage on an antique map: the camera pans and zooms leg by leg as a dotted route and ship marker advance, with distance cards. · 70 s · <a href="examples/styles/map-route.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#history-timeline"><img src="examples/styles/thumbs/history-timeline.jpg" alt="History timeline"></a><br><b>History timeline</b><br><sub>Two centuries of electricity: the camera pans along a dated line, photo and animated-icon cards rise in, a year counter follows. · 61 s · <a href="examples/styles/history-timeline.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#documentary-ken-burns"><img src="examples/styles/thumbs/documentary-ken-burns.jpg" alt="Documentary (Ken Burns)"></a><br><b>Documentary (Ken Burns)</b><br><sub>The vanishing night sky: slow pans and zooms on photos, cross-fades, letterbox, film grain, serif lower thirds and a drone bed. · 61 s · <a href="examples/styles/documentary-ken-burns.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#news-bulletin"><img src="examples/styles/thumbs/news-bulletin.jpg" alt="TV news bulletin"></a><br><b>TV news bulletin</b><br><sub>Breaking-news sting, headline bar, LIVE badge, on-air clock, lower thirds, data graphic and a scrolling ticker on a fictional heat story. · 64 s · <a href="examples/styles/news-bulletin.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#weather-report"><img src="examples/styles/thumbs/weather-report.jpg" alt="Weather report"></a><br><b>Weather report</b><br><sub>Weekend forecast: a stylised region map with temperature bubbles, animated sun/cloud/rain/storm icons, a radar band, wind and a 5-day strip. · 58 s · <a href="examples/styles/weather-report.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#market-recap"><img src="examples/styles/thumbs/market-recap.jpg" alt="Market recap"></a><br><b>Market recap</b><br><sub>Closing bell for fictional indices: green/red tiles with sparklines, data-driven candlesticks, gainers, losers, sector heatmap and ticker. · 63 s · <a href="examples/styles/market-recap.tsvg">source</a></sub></td>
-</tr></table>
-
-#### Design aesthetics
-
-<table><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#flat-vector-science"><img src="examples/styles/thumbs/flat-vector-science.jpg" alt="Flat vector science explainer"></a><br><b>Flat vector science explainer</b><br><sub>Bright flat-vector space scene with cute round characters explains why Earth has seasons: tilt, not distance. · 61 s · <a href="examples/styles/flat-vector-science.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#isometric-explainer"><img src="examples/styles/thumbs/isometric-explainer.jpg" alt="Isometric explainer"></a><br><b>Isometric explainer</b><br><sub>Isometric blocks assemble a tiny cloud city and follow one photo backup from phone to edge servers. · 55 s · <a href="examples/styles/isometric-explainer.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#paper-cutout"><img src="examples/styles/thumbs/paper-cutout.jpg" alt="Paper cut-out stop motion"></a><br><b>Paper cut-out stop motion</b><br><sub>Layered paper cut-outs with drop shadows and 8 fps jitter walk through making masala chai for two. · 58 s · <a href="examples/styles/paper-cutout.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#retro-synthwave"><img src="examples/styles/thumbs/retro-synthwave.jpg" alt="Retro synthwave"></a><br><b>Retro synthwave</b><br><sub>Neon perspective grid, striped sunset sun, chrome type and VHS scanlines explain a synth: oscillator, filter, envelope. · 56 s · <a href="examples/styles/retro-synthwave.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#swiss-minimal"><img src="examples/styles/thumbs/swiss-minimal.jpg" alt="Swiss minimal typography"></a><br><b>Swiss minimal typography</b><br><sub>Strict 12-column grid, huge bold sans and one red accent show why transit maps trade distance for clarity. · 58 s · <a href="examples/styles/swiss-minimal.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#neon-glow"><img src="examples/styles/thumbs/neon-glow.jpg" alt="Neon sign glow"></a><br><b>Neon sign glow</b><br><sub>Flickering neon tubes on a brick wall explain how a neon sign glows: glass, gas, voltage and colour. · 68 s · <a href="examples/styles/neon-glow.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#blueprint-technical"><img src="examples/styles/thumbs/blueprint-technical.jpg" alt="Blueprint technical drawing"></a><br><b>Blueprint technical drawing</b><br><sub>White line drawings, dimension lines and callouts on a blueprint grid work out bicycle gear ratios. · 65 s · <a href="examples/styles/blueprint-technical.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#glitch-tech"><img src="examples/styles/thumbs/glitch-tech.jpg" alt="Cyber glitch tech"></a><br><b>Cyber glitch tech</b><br><sub>RGB-split, band-sliced type, data rain and scanlines explain why passwords leak and how passkeys fix it. · 62 s · <a href="examples/styles/glitch-tech.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#sketchnote-doodle"><img src="examples/styles/thumbs/sketchnote-doodle.jpg" alt="Sketchnote doodle"></a><br><b>Sketchnote doodle</b><br><sub>Hand-drawn wobbly boxes, arrows, sticky notes and highlighter on dotted paper: how to run a good team retro. · 66 s · <a href="examples/styles/sketchnote-doodle.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#kinetic-typography"><img src="examples/styles/thumbs/kinetic-typography.jpg" alt="Kinetic typography"></a><br><b>Kinetic typography</b><br><sub>Big condensed words fly in as they are spoken, with colour flips per line: packing for a week in one bag. · 54 s · <a href="examples/styles/kinetic-typography.tsvg">source</a></sub></td>
-</tr></table>
-
-#### Marketing & social
-
-<table><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#social-short-vertical"><img src="examples/styles/thumbs/social-short-vertical.jpg" alt="Vertical social short"></a><br><b>Vertical social short</b><br><sub>Portrait-first reel: a one-second hook, word-by-word highlighted captions, quick colour cuts, vector stickers and a top progress bar. · 52 s · <a href="examples/styles/social-short-vertical.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#podcast-audiogram"><img src="examples/styles/thumbs/podcast-audiogram.jpg" alt="Podcast audiogram"></a><br><b>Podcast audiogram</b><br><sub>Square cover art, a live waveform driven by noise, two speakers and a pull quote that lights up word by word. · 55 s · <a href="examples/styles/podcast-audiogram.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#lyric-karaoke"><img src="examples/styles/thumbs/lyric-karaoke.jpg" alt="Lyric / karaoke video"></a><br><b>Lyric / karaoke video</b><br><sub>A spoken poem with a gold sweep across the current line, the next line previewed, over a night sea with a sweeping lighthouse beam. · 53 s · <a href="examples/styles/lyric-karaoke.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#quote-cards"><img src="examples/styles/thumbs/quote-cards.jpg" alt="Quote cards"></a><br><b>Quote cards</b><br><sub>Elegant serif quotes on slowly zooming photos with a frosted-glass card, author line and fade-through-black card transitions. · 56 s · <a href="examples/styles/quote-cards.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#listicle-countdown"><img src="examples/styles/thumbs/listicle-countdown.jpg" alt="Top-5 countdown listicle"></a><br><b>Top-5 countdown listicle</b><br><sub>Big numbers counting 5 to 1, an illustrated item per entry with a stat bar, and a #1 reveal with rays and confetti. · 68 s · <a href="examples/styles/listicle-countdown.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#promo-ad-spot"><img src="examples/styles/thumbs/promo-ad-spot.jpg" alt="Product promo ad"></a><br><b>Product promo ad</b><br><sub>Punchy product spot: vector logo burst, feature punches cut on a 120 BPM beat, animated gauges and a pulsing price/CTA end card. · 54 s · <a href="examples/styles/promo-ad-spot.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#event-countdown"><img src="examples/styles/thumbs/event-countdown.jpg" alt="Event announcement countdown"></a><br><b>Event announcement countdown</b><br><sub>Save-the-date event promo: gradient title, calendar and venue cards, a live flip-clock countdown, speaker avatars, agenda and register CTA. · 55 s · <a href="examples/styles/event-countdown.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#testimonial-cards"><img src="examples/styles/thumbs/testimonial-cards.jpg" alt="Customer testimonials"></a><br><b>Customer testimonials</b><br><sub>Review cards slide in with initials avatars, star ratings that fill, typed quotes, then a rating summary bar chart and CTA. · 60 s · <a href="examples/styles/testimonial-cards.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#pitch-deck-metrics"><img src="examples/styles/thumbs/pitch-deck-metrics.jpg" alt="Pitch deck video"></a><br><b>Pitch deck video</b><br><sub>Slide-style startup pitch: problem, solution, TAM/SAM/SOM, a traction chart that draws itself, team, and a use-of-funds donut. · 70 s · <a href="examples/styles/pitch-deck-metrics.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#keynote-slideshow"><img src="examples/styles/thumbs/keynote-slideshow.jpg" alt="Keynote slideshow"></a><br><b>Keynote slideshow</b><br><sub>Conference-talk slides: big gradient titles, numbered bullet build-ins, Ken Burns photo slides, a bar chart and push/fade transitions. · 59 s · <a href="examples/styles/keynote-slideshow.tsvg">source</a></sub></td>
-</tr></table>
-
-#### Practical & everyday
-
-<table><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#recipe-card"><img src="examples/styles/thumbs/recipe-card.jpg" alt="Recipe card"></a><br><b>Recipe card</b><br><sub>Overhead kitchen recipe: thali photo, ingredient checklist ticking off, step cards with countdown-ring timers. Gujarati dal. · 66 s · <a href="examples/styles/recipe-card.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#comparison-versus"><img src="examples/styles/thumbs/comparison-versus.jpg" alt="Versus comparison"></a><br><b>Versus comparison</b><br><sub>Split-screen A vs B: electric vs petrol scooter over five rounds, bars per side, a winner badge per row, running score. · 63 s · <a href="examples/styles/comparison-versus.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#before-after-slider"><img src="examples/styles/thumbs/before-after-slider.jpg" alt="Before / after slider"></a><br><b>Before / after slider</b><br><sub>A vertical slider sweeps a clip between two states: cluttered vs clean settings page, results card, hazy vs edited photo. · 64 s · <a href="examples/styles/before-after-slider.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#flowchart-decision"><img src="examples/styles/thumbs/flowchart-decision.jpg" alt="Decision-tree flowchart"></a><br><b>Decision-tree flowchart</b><br><sub>Blueprint decision tree: diamonds and yes/no branches draw on, a token walks a real bug through it, the outcome lights up. · 66 s · <a href="examples/styles/flowchart-decision.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#kanban-status-report"><img src="examples/styles/thumbs/kanban-status-report.jpg" alt="Kanban status report"></a><br><b>Kanban status report</b><br><sub>Sprint status on a kanban board: cards slide between columns, burndown with projection, risks callout, one ask. · 63 s · <a href="examples/styles/kanban-status-report.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#sports-tactics"><img src="examples/styles/thumbs/sports-tactics.jpg" alt="Sports tactics board"></a><br><b>Sports tactics board</b><br><sub>Football tactics: vector pitch, player dots on keyed paths, run and pass arrows drawing on, highlighted zones, camera zoom. · 62 s · <a href="examples/styles/sports-tactics.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#meditation-breathing"><img src="examples/styles/thumbs/meditation-breathing.jpg" alt="Guided breathing"></a><br><b>Guided breathing</b><br><sub>Calm 4-4-6 breathing guide: soft gradient, a circle that grows and shrinks with the breath, phase arc and counts. · 70 s · <a href="examples/styles/meditation-breathing.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#book-summary"><img src="examples/styles/thumbs/book-summary.jpg" alt="Book summary"></a><br><b>Book summary</b><br><sub>The Art of War in a minute: vector cover opens, pages turn, one idea per spread with a drawn icon and quote, takeaways. · 69 s · <a href="examples/styles/book-summary.tsvg">source</a></sub></td>
-</tr><tr>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#pictogram-people"><img src="examples/styles/thumbs/pictogram-people.jpg" alt="Pictogram people"></a><br><b>Pictogram people</b><br><sub>Herd immunity with 100 icon people: infection spreading, 70 immune, outbreak fizzling, people regrouping, threshold chart. · 66 s · <a href="examples/styles/pictogram-people.tsvg">source</a></sub></td>
-<td width="25%" valign="top"><a href="https://panth977.github.io/tsvg/gallery/#comic-storyboard"><img src="examples/styles/thumbs/comic-storyboard.jpg" alt="Comic storyboard"></a><br><b>Comic storyboard</b><br><sub>Six-panel comic revealed panel by panel with a moving camera: speech bubbles, captions, halftone dots, POP! lettering. · 56 s · <a href="examples/styles/comic-storyboard.tsvg">source</a></sub></td>
-</tr></table>
-
-<!-- styles:end -->
-
-## Voices
-
-`tsvg bake` records every `<say>` line in every language and writes a `<voices>` table (with content hashes, so only changed lines are re-recorded):
-
-- `kokoro:<voice>`: local, open source ([kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx)). Set `TSVG_PYTHON` to a Python with `kokoro-onnx` + `soundfile`, and `TSVG_KOKORO_DIR` to the model files.
-- `sarvam:<speaker>` or `sarvam:<model>@<speaker>`: [Sarvam AI](https://www.sarvam.ai) for Indian languages. Needs `SARVAM_API_KEY`.
-
-Choose per language with `tts="…"` on the `<choice>` or `--tts gu=sarvam:shubh`.
+```sh
+npm install && npm test    # dev only: unit tests + golden frames (needs Chrome)
+node scripts/version.mjs 0.14.1 && git commit -am "0.14.1: …" && git tag v0.14.1 && git push --follow-tags   # CI publishes to JSR
+```
 
 ## Status
 
-0.1 draft. The format may change until 1.0. Web engine, CLI and Flutter engine are working. See the spec's "Not in 0.1" section for what's missing.
+The format is a draft (0.x) and may change before 1.0. The web engine, CLI and Flutter engine are in daily use. The spec's "Not in 0.1" section lists what is missing.
 
 ## License
 
-MIT. Demo fonts (Inter, Noto Sans Gujarati) are SIL OFL 1.1.
+MIT. Bundled fonts (Inter, JetBrains Mono, Outfit, Noto Sans Gujarati) are SIL OFL 1.1; `tsvg:icons` is built from [Lucide](https://lucide.dev) (ISC).

@@ -1,6 +1,4 @@
 // Audio plan: everything an engine needs to play sound for one option set.
-import 'dart:math' as math;
-
 import 'expr.dart';
 import 'js.dart';
 import 'model.dart';
@@ -38,9 +36,8 @@ class AudioPlan {
   final List<TsvgAudio> clips;
 }
 
-final RegExp _ws = RegExp(r'\s+');
-
 List<SayLine> sayLines(TsvgDoc doc, Map<String, String> opts) {
+  doc = forOptions(doc, opts);
   final env = makeEnv(doc, opts, doc.layouts.first, 0);
   final lang = opts['lang'];
   final out = <SayLine>[];
@@ -51,10 +48,7 @@ List<SayLine> sayLines(TsvgDoc doc, Map<String, String> opts) {
     final baked = doc.voices['${s.key}|$lang'];
     final srcLang = s.raw['src.$lang'];
     final clip = (srcLang != null && srcLang.isNotEmpty) ? srcLang : (baked?.src != null && baked!.src!.isNotEmpty ? baked.src : null);
-    final rawDur = s.raw['dur'];
-    final dur = baked != null && baked.dur > 0
-        ? baked.dur
-        : (rawDur != null && rawDur.isNotEmpty ? toNum(rawDur) : math.max(1.5, text.split(_ws).length * 0.42));
+    final dur = lineDur(doc, s.key, s.raw, lang, env);
     final sp = (s.raw['speak.$lang'] ?? '').isNotEmpty ? s.raw['speak.$lang'] : s.raw['speak'];
     out.add(SayLine(
       key: s.key,
@@ -71,6 +65,7 @@ List<SayLine> sayLines(TsvgDoc doc, Map<String, String> opts) {
 }
 
 AudioPlan audioPlan(TsvgDoc doc, Map<String, String> opts) {
+  doc = forOptions(doc, opts);
   final env = makeEnv(doc, opts, doc.layouts.first, 0);
   final mix = doc.mixes[opts['mix']] ?? const {'voice': 1.0, 'music': 1.0, 'sfx': 1.0};
   final clips = <TsvgAudio>[
@@ -85,3 +80,22 @@ AudioPlan audioPlan(TsvgDoc doc, Map<String, String> opts) {
 
 /// Asset id or path → path inside the package.
 String? assetPath(TsvgDoc doc, String? ref) => ref != null && doc.assets.containsKey(ref) ? doc.assets[ref]!.src : ref;
+
+/// Ducking (0.9): `<mix … duck="0.35">` lowers the music bus to duck× while a
+/// line is spoken, with 0.25 s ramps either side. The factor at time [t]
+/// (1 = no ducking); players apply it to the music bus. [lines] defaults to
+/// [sayLines] for [opts].
+double duckAt(TsvgDoc doc, Map<String, String> opts, double t, [List<SayLine>? lines]) {
+  final d = doc.mixes[opts['mix']]?['duck'];
+  if (d == null || d >= 1) return 1;
+  var k = 0.0;
+  const ramp = 0.25;
+  for (final l in lines ?? sayLines(doc, opts)) {
+    if (l.clip == null && l.text.isEmpty) continue;
+    final a = l.start, b = l.start + l.dur;
+    final w = t < a ? 1 - (a - t) / ramp : (t > b ? 1 - (t - b) / ramp : 1.0);
+    if (w > k) k = w;
+    if (k >= 1) break;
+  }
+  return 1 - (1 - d) * k.clamp(0.0, 1.0);
+}

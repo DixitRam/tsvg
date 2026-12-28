@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 
 import '../core/canvas.dart';
 import '../core/color.dart';
+import '../core/js.dart';
 import '../core/model.dart';
 import '../core/path_data.dart';
 import '../core/render.dart';
@@ -160,11 +161,35 @@ ui.Path _dash(ui.Path p, List<double> dash) {
   return out;
 }
 
+/// One visible `<video>` node in a frame: the request (clip, clip time, box)
+/// plus the full canvas transform at that point (logical pixels of the
+/// painted widget). [TsvgPlayer] overlays a real video there.
+class TsvgVideoDraw {
+  TsvgVideoDraw(this.req, this.transform);
+  final VideoRequest req;
+
+  /// Column-major 4×4 matrix (Canvas.getTransform) from the node's user space to the widget.
+  final Float64List transform;
+
+  /// Opacity of the node (group opacity, fades, transitions).
+  double get alpha => req.st.alpha;
+}
+
 /// [TsvgCanvas] over a dart:ui [Canvas].
 class FlutterTsvgCanvas extends TsvgCanvas {
-  FlutterTsvgCanvas(this.canvas, [this.media]);
+  FlutterTsvgCanvas(this.canvas, [this.media, this.videos]);
   final Canvas canvas;
   final TsvgMedia? media;
+
+  /// When set, every `<video>` node drawn is reported here (the painter itself
+  /// only draws posters: frames come from the player's overlays).
+  final List<TsvgVideoDraw>? videos;
+
+  @override
+  String? videoFrame(VideoRequest req) {
+    videos?.add(TsvgVideoDraw(req, canvas.getTransform()));
+    return null;
+  }
 
   static final Map<String, double> _widths = {};
   // per font: distance from the line top to where the "middle" baseline anchor sits
@@ -180,6 +205,8 @@ class FlutterTsvgCanvas extends TsvgCanvas {
   void rotate(double radians) => canvas.rotate(radians);
   @override
   void scale(double sx, [double? sy]) => canvas.scale(sx, sy ?? sx);
+  @override
+  void skew(double kx, double ky) => canvas.skew(kx, ky);
 
   @override
   double get deviceScale {
@@ -187,20 +214,41 @@ class FlutterTsvgCanvas extends TsvgCanvas {
     return math.sqrt((m[0] * m[5] - m[1] * m[4]).abs());
   }
 
-  /// Canvas2D `filter = blur(σ px)` applies per draw call, before compositing:
-  /// draw into a layer blurred by σ (device px), composite it with the blend mode.
+  /// Canvas2D `ctx.filter` (blur, 0.9 colour filters) applies per draw call,
+  /// before compositing: draw into a layer whose image filter runs the
+  /// functions in order (each colour matrix clamps, like Skia's filter chain),
+  /// then composite it with the blend mode.
   void _blurred(DrawState st, void Function(DrawState st) draw) {
-    if (!(st.blur > 0)) return draw(st);
-    // saveLayer image filters are scaled by the current transform, so convert
-    // device pixels back to user units
-    final k = deviceScale;
-    final sigma = k > 0 ? st.blur / k : st.blur;
-    final lp = ui.Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal);
+    final f = _imageFilter(st.filters);
+    if (f == null) return draw(st);
+    final lp = ui.Paint()..imageFilter = f;
     final bm = _blend(st.blend);
     if (bm != null) lp.blendMode = bm;
     canvas.saveLayer(null, lp);
-    draw(DrawState(alpha: st.alpha, shadow: st.shadow));
+    draw(DrawState(alpha: st.alpha, shadow: st.shadow, dash: st.dash));
     canvas.restore();
+  }
+
+  ui.ImageFilter? _imageFilter(List<FilterOp> ops) {
+    ui.ImageFilter? out;
+    for (final op in ops) {
+      ui.ImageFilter? f;
+      if (op.name == 'blur') {
+        if (!(op.v > 0)) continue;
+        // saveLayer image filters are scaled by the current transform, so convert
+        // device pixels back to user units
+        final k = deviceScale;
+        final sigma = k > 0 ? op.v / k : op.v;
+        f = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.decal);
+      } else {
+        final m = filterMatrix(op.name, op.v);
+        if (m == null) continue;
+        // Flutter's matrix offsets are in 0–255
+        f = ui.ColorFilter.matrix([for (var i = 0; i < 20; i++) i % 5 == 4 ? m[i] * 255 : m[i]]);
+      }
+      out = out == null ? f : ui.ImageFilter.compose(outer: f, inner: out);
+    }
+    return out;
   }
 
   @override
@@ -303,7 +351,12 @@ class FlutterTsvgCanvas extends TsvgCanvas {
     p
       ..style = ui.PaintingStyle.stroke
       ..strokeWidth = spec.width
-      ..strokeCap = spec.roundCap ? ui.StrokeCap.round : ui.StrokeCap.butt
+      ..strokeCap = switch (spec.cap) {
+        'butt' => ui.StrokeCap.butt,
+        'square' => ui.StrokeCap.square,
+        'round' => ui.StrokeCap.round,
+        _ => spec.roundCap ? ui.StrokeCap.round : ui.StrokeCap.butt,
+      }
       ..strokeJoin = spec.roundJoin ? ui.StrokeJoin.round : ui.StrokeJoin.miter;
     var path = shapeToPath(shape);
     if (spec.trim != null) {
@@ -315,7 +368,8 @@ class FlutterTsvgCanvas extends TsvgCanvas {
     canvas.drawPath(path, p);
   }
 
-  static List<String> _fallbacks(FontSpec f) {
+  List<String> _fallbacks(FontSpec f) {
+    final m = media;
     final out = <String>[];
     void add(String s) {
       if (!out.contains(s)) out.add(s);
@@ -326,14 +380,14 @@ class FlutterTsvgCanvas extends TsvgCanvas {
       if (alias != null) {
         alias.forEach(add);
       } else {
-        add(fam);
+        add(m == null ? fam : m.font(fam));
       }
     }
     _systemStack.forEach(add);
     return out;
   }
 
-  static TextStyle _style(FontSpec f, ui.Paint? fg) {
+  TextStyle _style(FontSpec f, ui.Paint? fg) {
     final fams = _fallbacks(f);
     final w = f.weight.clamp(1, 1000).toDouble();
     return TextStyle(
@@ -344,12 +398,13 @@ class FlutterTsvgCanvas extends TsvgCanvas {
       // like CSS font-optical-sizing: auto (opsz = size in px) and the requested weight
       fontVariations: [ui.FontVariation('wght', w), ui.FontVariation('opsz', f.size)],
       fontStyle: f.italic ? FontStyle.italic : FontStyle.normal,
+      letterSpacing: f.ls != 0 ? f.ls : null,
       foreground: fg,
       color: fg == null ? const Color(0xff000000) : null,
     );
   }
 
-  static StrutStyle _strut(FontSpec f) {
+  StrutStyle _strut(FontSpec f) {
     final fams = _fallbacks(f);
     return StrutStyle(
       fontFamily: fams.isEmpty ? null : fams.first,
@@ -359,7 +414,7 @@ class FlutterTsvgCanvas extends TsvgCanvas {
     );
   }
 
-  static TextPainter _layout(String text, FontSpec f, ui.Paint? fg) {
+  TextPainter _layout(String text, FontSpec f, ui.Paint? fg) {
     final tp = TextPainter(
       text: TextSpan(text: text, style: _style(f, fg)),
       textDirection: TextDirection.ltr,
@@ -368,8 +423,16 @@ class FlutterTsvgCanvas extends TsvgCanvas {
     return tp;
   }
 
+  // width / middle caches are shared by every canvas: key them by the engine family
+  String _fkey(FontSpec f) {
+    final m = media;
+    if (m == null || m.fontAliases.isEmpty) return f.key;
+    return '${f.key}|${f.families.map(m.font).join(',')}';
+  }
+
   void _measure(String text, FontSpec f) {
-    final key = '${f.key}|$text';
+    final fk = _fkey(f);
+    final key = '$fk|$text';
     if (_widths.containsKey(key)) return;
     if (_widths.length > 5000) {
       _widths.clear();
@@ -381,7 +444,7 @@ class FlutterTsvgCanvas extends TsvgCanvas {
     // descent are the font ascent and descent normalised to sum to 1 em.
     final asc = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     final desc = tp.height - asc;
-    _middles[f.key] = asc - (asc + desc > 0 ? f.size * (asc - desc) / (asc + desc) / 2 : 0);
+    _middles[fk] = asc - (asc + desc > 0 ? f.size * (asc - desc) / (asc + desc) / 2 : 0);
     tp.dispose();
   }
 
@@ -389,7 +452,7 @@ class FlutterTsvgCanvas extends TsvgCanvas {
   double measureText(String text, FontSpec font) {
     if (!(font.size > 0)) return 0;
     _measure(text, font);
-    return _widths['${font.key}|$text']!;
+    return _widths['${_fkey(font)}|$text']!;
   }
 
   @override
@@ -402,8 +465,9 @@ class FlutterTsvgCanvas extends TsvgCanvas {
     if (text.isEmpty || !(font.size > 0)) return;
     if (fill == null && stroke == null) return;
     _measure(text, font);
-    final w = _widths['${font.key}|$text']!;
-    final mid = _middles[font.key]!;
+    final fk = _fkey(font);
+    final w = _widths['$fk|$text']!;
+    final mid = _middles[fk]!;
     final dx = switch (align) { 'center' => x - w / 2, 'right' || 'end' => x - w, _ => x };
     final dy = y - mid;
     canvas.save();
@@ -434,10 +498,19 @@ class FlutterTsvgCanvas extends TsvgCanvas {
     canvas.restore();
   }
 
+  static final Map<String, _Sampler> _samplers = {};
+
+  @override
+  PathSampler? pathSampler(String d) {
+    if (_samplers.length > 200) _samplers.clear();
+    return _samplers[d] ??= _Sampler(shapeToPath(PathShape(d, parsePathData(d))));
+  }
+
   @override
   ImageSize? imageSize(String ref) {
     final img = media?.image(ref);
-    return img == null ? null : ImageSize(img.width.toDouble(), img.height.toDouble());
+    // a missing or broken (undecodable, empty) image is not ready: the core draws the grey box
+    return img == null || img.width == 0 || img.height == 0 ? null : ImageSize(img.width.toDouble(), img.height.toDouble());
   }
 
   @override
@@ -465,6 +538,35 @@ class FlutterTsvgCanvas extends TsvgCanvas {
   void beginMask() => canvas.saveLayer(null, ui.Paint()..blendMode = ui.BlendMode.dstIn);
 }
 
+/// SVG-style length sampling over every subpath of a path.
+class _Sampler extends PathSampler {
+  _Sampler(ui.Path p) : metrics = p.computeMetrics().toList() {
+    length = metrics.fold(0.0, (a, m) => a + m.length);
+  }
+  final List<ui.PathMetric> metrics;
+  @override
+  late final double length;
+
+  Offset _pos(double s) {
+    s = math.max(0, math.min(length, s));
+    for (final m in metrics) {
+      if (s <= m.length || identical(m, metrics.last)) {
+        return m.getTangentForOffset(math.min(s, m.length))?.position ?? Offset.zero;
+      }
+      s -= m.length;
+    }
+    return Offset.zero;
+  }
+
+  @override
+  PathPoint at(double s) {
+    final a = _pos(s), b = _pos(s + 0.5);
+    final c = s + 0.5 > length ? _pos(s - 0.5) : null;
+    final ang = c != null ? math.atan2(a.dy - c.dy, a.dx - c.dx) : math.atan2(b.dy - a.dy, b.dx - a.dx);
+    return PathPoint(a.dx, a.dy, ang);
+  }
+}
+
 /// Draws one frame into [size]: letterboxed on [background], scaled to fit,
 /// then [zoom] around the centre and shifted by [pan] (logical pixels).
 /// Everything is vector, so zoom stays sharp. Returns the error, if any.
@@ -479,6 +581,7 @@ Object? paintTsvgFrame(
   double zoom = 1,
   Offset pan = Offset.zero,
   Color? background = const Color(0xff000000),
+  List<TsvgVideoDraw>? videos,
 }) {
   if (background != null) canvas.drawRect(Offset.zero & size, ui.Paint()..color = background);
   final s = math.min(size.width / layout.w, size.height / layout.h) * zoom;
@@ -490,14 +593,15 @@ Object? paintTsvgFrame(
   canvas.clipRect(Rect.fromLTWH(0, 0, layout.w, layout.h));
   Object? err;
   try {
-    renderFrame(FlutterTsvgCanvas(canvas, media), doc, t, options, layout);
+    if (doc.web) throw TsvgWebModeError(); // half a picture would look like a broken video
+    renderFrame(FlutterTsvgCanvas(canvas, media, videos), doc, t, options, layout);
   } catch (e) {
     err = e;
   }
   canvas.restoreToCount(count);
   if (err != null) {
     final tp = TextPainter(
-      text: TextSpan(text: 'render error: $err', style: const TextStyle(color: Color(0xffff4d5a), fontSize: 14)),
+      text: TextSpan(text: err is TsvgWebModeError ? '$err' : 'render error: $err', style: const TextStyle(color: Color(0xffff4d5a), fontSize: 14)),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: math.max(10, size.width - 24));
     tp.paint(canvas, const Offset(12, 12));
@@ -505,6 +609,29 @@ Object? paintTsvgFrame(
   }
   return err;
 }
+
+/// The `<video>` nodes visible in the frame [paintTsvgFrame] would draw with
+/// these arguments (a dry render into a throwaway picture), in draw order.
+List<TsvgVideoDraw> collectTsvgVideos(
+  Size size, {
+  required TsvgDoc doc,
+  required TsvgLayout layout,
+  required double t,
+  required Map<String, String> options,
+  TsvgMedia? media,
+  double zoom = 1,
+  Offset pan = Offset.zero,
+}) {
+  final out = <TsvgVideoDraw>[];
+  final rec = ui.PictureRecorder();
+  paintTsvgFrame(Canvas(rec), size,
+      doc: doc, layout: layout, t: t, options: options, media: media, zoom: zoom, pan: pan, background: null, videos: out);
+  rec.endRecording().dispose();
+  return out;
+}
+
+/// True when the document has `<video>` clips (players then overlay them).
+bool tsvgHasVideo(TsvgDoc doc) => doc.assets.values.any((a) => a.type == 'video');
 
 /// A [CustomPainter] for one frame.
 class TsvgFramePainter extends CustomPainter {

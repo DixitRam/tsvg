@@ -6,4 +6,10 @@ dist/
 .DS_Store
 flutter/**/build/
 flutter/**/.dart_tool/
-vendor/Edit-Kit.zip
+*.preview.png
+*.preview-*.png
+examples/*/*.tsvgz
+examples/*/*.tsvg.zip
+!flutter/example/assets/*.tsvg.zip
+.cache/
+dist-voice/

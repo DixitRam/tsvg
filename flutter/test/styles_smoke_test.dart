@@ -31,7 +31,15 @@ void main() {
         final t = (meta['thumbT'] as num?)?.toDouble() ?? 0;
         n++;
         try {
-          final src = await openTsvgFile('$repo/examples/styles/$id.tsvg');
+          // documents with imports: play the flattened package, as players do (tsvg pack flattens)
+          var path = '$repo/examples/styles/$id.tsvg';
+          if (File(path).readAsStringSync().contains('<import')) {
+            final packed = '${out.path}/$id.tsvg.zip';
+            final r = await Process.run('node', ['$repo/cli/tsvg.mjs', 'pack', path, '-o', packed, '--no-preview']);
+            if (r.exitCode != 0) throw Exception('pack: ${r.stdout}${r.stderr}');
+            path = packed;
+          }
+          final src = await openTsvgFile(path);
           final v = validate(src.xml, has: src.has, samples: 1);
           if (!v.ok) problems.add('$id: validate: ${v.errors.take(3).join('; ')}');
           final doc = parseTsvg(src.xml);

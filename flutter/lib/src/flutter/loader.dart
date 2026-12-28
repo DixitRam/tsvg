@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../core/source.dart';
 
-/// Opens a .tsvg or .tsvgz from the asset bundle. For a .tsvg, referenced
+/// Opens a .tsvg or .tsvg.zip from the asset bundle. For a .tsvg, referenced
 /// files resolve relative to its asset directory.
 Future<TsvgSource> openTsvgAsset(String key, {AssetBundle? bundle}) async {
   final b = bundle ?? rootBundle;
@@ -24,7 +24,7 @@ Future<TsvgSource> openTsvgAsset(String key, {AssetBundle? bundle}) async {
   });
 }
 
-/// Opens .tsvg / .tsvgz bytes. [resolve] fetches referenced files for a bare .tsvg.
+/// Opens .tsvg / .tsvg.zip bytes. [resolve] fetches referenced files for a bare .tsvg.
 TsvgSource openTsvgBytes(Uint8List bytes, {Future<Uint8List?> Function(String path)? resolve}) {
   if (isZip(bytes)) return packageSource(bytes);
   return TsvgCallbackSource(utf8.decode(bytes), resolve ?? (_) async => null);

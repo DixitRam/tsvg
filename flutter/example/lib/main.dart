@@ -1,5 +1,5 @@
-// TSVG example: plays the demo package (assets/demo.tsvgz, built with
-// `node cli/tsvg.mjs pack examples/demo/demo.tsvg -o flutter/example/assets/demo.tsvgz`).
+// TSVG example: plays the demo package (assets/demo.tsvg.zip, built with
+// `node cli/tsvg.mjs pack examples/demo/demo.tsvg -o flutter/example/assets/demo.tsvg.zip`).
 //
 // Query parameters on web: ?lang=gu&theme=light&mix=speech&t=12 (initial state).
 import 'dart:async';
@@ -53,7 +53,7 @@ class _DemoPageState extends State<DemoPage> {
     const forced = String.fromEnvironment('TSVG_ASSET');
     final asset = forced.isNotEmpty
         ? forced
-        : 'assets/demo.tsvgz';
+        : 'assets/demo.tsvg.zip';
     await controller.load(await openTsvgAsset(asset));
     if (t != null) controller.seek(t);
     // ?autoplay=1 on web, --dart-define=TSVG_AUTOPLAY=true elsewhere

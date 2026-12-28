@@ -2,9 +2,9 @@
 // native mobile players (same interaction model as web/tsvg-player.js): tap
 // shows the controls (centre ∓10 · play/pause · ±10), double-tap a side skips,
 // scrubber with chapter ticks and frame previews, volume / mute (a master gain
-// on the document mix), captions from <say> lines, a settings menu (speed,
-// captions, every <option>, layout), fullscreen, pinch / wheel zoom that
-// re-renders sharp. Mouse: click plays / pauses, double-click is fullscreen.
+// on the document mix), captions from <say> lines, a settings menu (chapters,
+// speed, captions, every <option>, layout), fullscreen, pinch / wheel zoom
+// that re-renders sharp. Mouse: click plays / pauses, double-click is fullscreen.
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -14,12 +14,15 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../core/audio.dart';
+import '../core/js.dart';
 import '../core/model.dart';
 import '../core/render.dart';
 import '../core/source.dart';
 import 'audio_engine.dart';
 import 'media.dart';
 import 'painter.dart';
+import 'speech.dart';
+import 'video.dart';
 
 String _fmtT(double s) {
   s = math.max(0, s);
@@ -30,12 +33,25 @@ String _fmtT(double s) {
 /// Playback state of one document. Owns the clock (a [Ticker]) and the audio,
 /// so it can be shared by several [TsvgPlayer] widgets (e.g. a fullscreen route).
 class TsvgPlayerController extends ChangeNotifier {
-  TsvgPlayerController({Map<String, String>? options, this.enableAudio = true}) : _initialOptions = options;
+  TsvgPlayerController({Map<String, String>? options, this.enableAudio = true, this.enableVideo = true, TsvgSpeech? speech})
+      : _initialOptions = options,
+        _speech = speech;
 
   final Map<String, String>? _initialOptions;
 
   /// Set false to never touch audio (tests, silent previews).
   final bool enableAudio;
+
+  /// Set false to show `<video>` clips as their posters only (no platform players).
+  final bool enableVideo;
+
+  /// Lines without a recorded clip are read by the device's voice (as the web player does with the
+  /// browser's); false = captions only for them.
+  bool deviceVoice = true;
+  TsvgSpeech? _speech;
+
+  /// The document's `<video>` clips (null when it has none): overlays the player keeps in sync.
+  TsvgVideoClips? videos;
 
   TsvgSource? source;
   TsvgDoc? doc;
@@ -70,7 +86,13 @@ class TsvgPlayerController extends ChangeNotifier {
   void Function(Map<String, String> options)? onOptions;
 
   bool get ready => doc != null;
-  double get duration => doc?.duration ?? 0;
+  /// The document as timed for the current options (scene lengths may follow the narration's language).
+  TsvgDoc? get tl {
+    final d = doc;
+    return d == null ? null : forOptions(d, options);
+  }
+
+  double get duration => tl?.duration ?? 0;
   List<String> get audioErrors => _audio?.errors ?? const [];
 
   /// Loads a document and its fonts / images.
@@ -78,10 +100,21 @@ class TsvgPlayerController extends ChangeNotifier {
     pause();
     try {
       final d = parseTsvg(src.xml);
+      if (d.web) {
+        // forget the previous video, so nothing plays behind the message
+        media?.dispose();
+        videos?.dispose();
+        final a = _audio;
+        doc = media = videos = _audio = null;
+        await a?.dispose();
+        throw TsvgWebModeError();
+      }
       final m = await TsvgMedia.load(d, src);
       media?.dispose();
       await _audio?.dispose();
       _audio = null;
+      videos?.dispose();
+      videos = enableVideo && tsvgHasVideo(d) ? (TsvgVideoClips(src)..addListener(notifyListeners)) : null;
       source = src;
       doc = d;
       media = m;
@@ -91,7 +124,7 @@ class TsvgPlayerController extends ChangeNotifier {
           if (options[o.id] != null && o.choices.any((c) => c.id == options[o.id])) o.id: options[o.id]!,
       };
       options = {...defaultOptions(d), ...?_initialOptions, ...keep};
-      t = math.min(t, d.duration);
+      t = math.min(t, duration);
       loadError = null;
       _syncLines();
     } catch (e) {
@@ -103,6 +136,7 @@ class TsvgPlayerController extends ChangeNotifier {
   void _syncLines() {
     final d = doc;
     if (d == null) return;
+    _duckLines = null;
     lines = sayLines(d, options);
     final a = _audio;
     if (a != null) {
@@ -126,7 +160,7 @@ class TsvgPlayerController extends ChangeNotifier {
   Future<void> play() async {
     final d = doc;
     if (d == null || playing) return;
-    if (t >= d.duration - 0.05) t = 0;
+    if (t >= duration - 0.05) t = 0;
     playing = true;
     notifyListeners();
     // like the web player: load the clips first, then start the clock and the audio together
@@ -147,14 +181,44 @@ class TsvgPlayerController extends ChangeNotifier {
     playing = false;
     _ticker?.stop();
     _audio?.stop();
+    _stopSpeech();
     notifyListeners();
   }
 
   void toggle() => playing ? pause() : play();
 
+  /// Lines with no clip whose start the playhead just crossed: the device voice reads them.
+  void _speakCrossed(double prev, double now) {
+    final d = doc;
+    if (!(enableAudio || _speech != null) || !deviceVoice || muted || d == null) return; // an injected speech engine works without audio (tests)
+    if (d.mixes[options['mix']]?['voice'] == 0) return;
+    for (final l in lines) {
+      if (l.clip != null || !(prev < l.start && l.start <= now) || l.speak.trim().isEmpty) continue;
+      final sp = _speech ??= TsvgDeviceSpeech();
+      unawaited(sp.speak(l.speak, lang: l.lang ?? options['lang'] ?? 'en', rate: rate, volume: volume).catchError((Object e) => debugPrint('tsvg speech: $e')));
+    }
+  }
+
+  void _stopSpeech() {
+    final sp = _speech;
+    if (sp != null) unawaited(sp.stop().catchError((Object e) => debugPrint('tsvg speech: $e')));
+  }
+
   /// Hard re-sync of every clip to the playhead (play, seek, option change).
   Future<void> _resyncAudio() async {
+    _applyDuck();
     await _audio?.sync(t, playing: playing);
+  }
+
+  List<SayLine>? _duckLines;
+
+  /// Ducking (0.9): the music bus follows [duckAt] while playing (mix duck=…).
+  void _applyDuck() {
+    final a = _audio, d = doc;
+    if (a == null || d == null) return;
+    if (d.mixes[options['mix']]?['duck'] == null) return a.setDuck(1);
+    // the document's own line timing, as the web player (captions may use the clips' real lengths)
+    a.setDuck(duckAt(d, options, t, _duckLines ??= sayLines(d, options)));
   }
 
   /// Drift / start statistics of the audio engine (null before audio loads).
@@ -163,7 +227,8 @@ class TsvgPlayerController extends ChangeNotifier {
   void seek(double to) {
     final d = doc;
     if (d == null) return;
-    t = to.clamp(0.0, d.duration).toDouble();
+    t = to.clamp(0.0, duration).toDouble();
+    _stopSpeech();
     if (playing) unawaited(_resyncAudio());
     notifyListeners();
   }
@@ -177,9 +242,13 @@ class TsvgPlayerController extends ChangeNotifier {
     _last = elapsed;
     final prev = t;
     t += dt * rate;
-    if (prev != t) _audio?.update(t);
-    if (t >= d.duration) {
-      t = d.duration;
+    if (prev != t) {
+      _audio?.update(t);
+      _applyDuck();
+      _speakCrossed(prev, t);
+    }
+    if (t >= duration) {
+      t = duration;
       pause();
       return;
     }
@@ -212,6 +281,7 @@ class TsvgPlayerController extends ChangeNotifier {
 
   void setOption(String id, String value) {
     options = {...options, id: value};
+    t = math.min(t, duration);
     _syncLines();
     if (id == 'mix') _audio?.applyMix(doc!.mixes[value] ?? const {'voice': 1, 'music': 1, 'sfx': 1});
     if (playing) {
@@ -271,7 +341,7 @@ class TsvgPlayerController extends ChangeNotifier {
 
   TsvgChapter? chapterAt(double at) {
     TsvgChapter? c;
-    for (final ch in doc?.chapters ?? const <TsvgChapter>[]) {
+    for (final ch in tl?.chapters ?? const <TsvgChapter>[]) {
       if (ch.t <= at + 1e-6) c = ch;
     }
     return c;
@@ -290,6 +360,7 @@ class TsvgPlayerController extends ChangeNotifier {
     _ticker?.dispose();
     unawaited(_audio?.dispose());
     media?.dispose();
+    videos?.dispose();
     super.dispose();
   }
 }
@@ -309,9 +380,10 @@ String _rateStr(double r) => r == r.roundToDouble() ? r.toInt().toString() : r.t
 ///   the left / right side skips ∓10 s, pinch zooms (re-rendered, sharp), a drag
 ///   pans while zoomed.
 /// * Mouse: a click plays / pauses, a double-click toggles fullscreen, moving
-///   over the player shows the controls; the wheel zooms.
+///   over the player shows the controls; pinch or Ctrl/⌘ + wheel zooms (a
+///   plain wheel scrolls the page).
 /// * The controls show while paused and hide 3 s after the last interaction
-///   while playing. Settings menu: speed, captions, every document option, layout.
+///   while playing. Settings menu: chapters, speed, captions, every document option, layout.
 class TsvgPlayer extends StatefulWidget {
   const TsvgPlayer({
     super.key,
@@ -630,7 +702,9 @@ class _TsvgPlayerState extends State<TsvgPlayer> {
 
   void _onWheel(PointerSignalEvent e) {
     if (e is PointerScrollEvent) {
-      if (e.scrollDelta.dy.abs() < 1) return;
+      // Only Ctrl/⌘ + wheel zooms; a plain wheel belongs to the page or list around the player.
+      final keys = HardwareKeyboard.instance;
+      if (!(keys.isControlPressed || keys.isMetaPressed) || e.scrollDelta.dy.abs() < 0.01) return;
       c.zoomAt(c.zoom * math.exp(-e.scrollDelta.dy / 400), _fromCentre(e.localPosition));
     } else if (e is PointerScaleEvent) {
       c.zoomAt(c.zoom * e.scale, _fromCentre(e.localPosition));
@@ -642,6 +716,14 @@ class _TsvgPlayerState extends State<TsvgPlayer> {
     final body = LayoutBuilder(
       builder: (context, box) {
         _size = box.biggest;
+        if (c.loadError is TsvgWebModeError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text('${c.loadError}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, height: 1.5)),
+            ),
+          );
+        }
         if (c.loadError != null) {
           return Center(
             child: Padding(
@@ -690,20 +772,34 @@ class _TsvgPlayerState extends State<TsvgPlayer> {
     );
   }
 
-  Widget _frame(Size size) => RepaintBoundary(
-    child: CustomPaint(
-      size: size,
-      painter: TsvgFramePainter(
-        doc: c.doc!,
-        layout: c.layoutFor(size),
-        t: c.t,
-        options: c.options,
-        media: c.media,
-        zoom: c.zoom,
-        pan: c.pan,
+  Widget _frame(Size size) {
+    final layout = c.layoutFor(size);
+    final picture = RepaintBoundary(
+      child: CustomPaint(
+        size: size,
+        painter: TsvgFramePainter(
+          doc: c.doc!,
+          layout: layout,
+          t: c.t,
+          options: c.options,
+          media: c.media,
+          zoom: c.zoom,
+          pan: c.pan,
+        ),
       ),
-    ),
-  );
+    );
+    final clips = c.videos;
+    if (clips == null) return picture;
+    // <video> clips: the painter draws their posters; real players go on top,
+    // placed where this frame draws each clip node (see video.dart for the limits)
+    final draws = collectTsvgVideos(size,
+        doc: c.doc!, layout: layout, t: c.t, options: c.options, media: c.media, zoom: c.zoom, pan: c.pan);
+    clips.sync(draws, playing: c.playing, speed: c.rate, gain: c.gain);
+    final s = math.min(size.width / layout.w, size.height / layout.h) * c.zoom;
+    final frame = Rect.fromLTWH(
+        (size.width - layout.w * s) / 2 + c.pan.dx, (size.height - layout.h * s) / 2 + c.pan.dy, layout.w * s, layout.h * s);
+    return Stack(children: [picture, Positioned.fill(child: clips.overlay(draws, frame))]);
+  }
 
   Widget _stage(BuildContext context, Size size) {
     final doc = c.doc!;
@@ -816,7 +912,7 @@ class _TsvgPlayerState extends State<TsvgPlayer> {
                       fontSize: ccSize,
                       height: 1.55,
                       color: Colors.white,
-                      fontFamilyFallback: [for (final f in doc.fonts) f.family],
+                      fontFamilyFallback: [for (final f in doc.fonts) c.media?.font(f.family) ?? f.family],
                     ),
                   ),
                 ),
@@ -1072,7 +1168,14 @@ class _TsvgPlayerState extends State<TsvgPlayer> {
   // ── settings menu (web: menuRows / renderMenu) ──
   List<_MenuRow> _menuRows() {
     final doc = c.doc!;
+    // chapters (0.10): jump to any chapter of the current options' timeline
+    final chs = c.tl?.chapters ?? const <TsvgChapter>[];
+    final cur = c.chapterAt(c.t);
     return [
+      if (chs.length > 1)
+        _MenuRow('__chapter', 'Chapters', cur == null ? '' : c.label(cur.label), [
+          for (var i = 0; i < chs.length; i++) ('$i', '${_fmtT(chs[i].t)}  ${c.label(chs[i].label)}'),
+        ], cur == null ? '' : '${chs.indexOf(cur)}'),
       _MenuRow('__rate', 'Playback speed', c.rate == 1 ? 'Normal' : '${_rateStr(c.rate)}×', [
         for (final r in _speeds) ('$r', r == 1 ? 'Normal' : '${_rateStr(r)}×'),
       ], '${c.rate}'),
@@ -1104,6 +1207,10 @@ class _TsvgPlayerState extends State<TsvgPlayer> {
         c.setCaptions(v == 'on');
       case '__layout':
         c.setLayout(v);
+      case '__chapter':
+        final chs = c.tl?.chapters ?? const <TsvgChapter>[];
+        final i = int.parse(v);
+        if (i < chs.length) c.seek(chs[i].t);
       default:
         c.setOption(row, v);
     }
@@ -1115,7 +1222,7 @@ class _TsvgPlayerState extends State<TsvgPlayer> {
   }
 
   Widget _menuPanel(Size size, bool narrow) {
-    final fonts = [for (final f in c.doc!.fonts) f.family];
+    final fonts = [for (final f in c.doc!.fonts) c.media?.font(f.family) ?? f.family];
     final rows = _menuRows();
     final sub = _menuSub == null ? null : rows.where((r) => r.id == _menuSub).firstOrNull;
 
@@ -1321,7 +1428,7 @@ class _TimelineState extends State<_Timeline> {
                   children: [
                     Positioned(left: 0, right: 0, top: railTop, height: railH, child: _rail(const Color(0x40ffffff))),
                     Positioned(left: 0, width: w * k, top: railTop, height: railH, child: _rail(_accent)),
-                    for (final ch in c.doc!.chapters.where((ch) => ch.t > 0))
+                    for (final ch in c.tl!.chapters.where((ch) => ch.t > 0))
                       Positioned(
                         left: w * ch.t / d - 1,
                         top: 10,

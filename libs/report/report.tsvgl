@@ -1,0 +1,346 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  tsvg:report — ticket / work reports. One component = one scene; write the content, the library owns the look.
+
+    <tsvg version="0.3" title="ORCH-78: libraries">
+      <import src="tsvg:report" as="r" key="ORCH-78"/>
+      <timeline>
+        <r:title title="Libraries are live" sub="Import a style, write only the content" say="Here is what changed."/>
+        <r:list title="What changed" items="Imports | Components with props | Two libraries" say="Three things changed."/>
+        <r:shot src="images/screen.png" box="0.1 0.1 0.4 0.3" caption="The new import line" say="This is where to look."/>
+        <r:list kind="check" title="How it was checked" items="tsvg check: 0 errors | Played in Chrome and Safari" say="…"/>
+        <r:list kind="open" title="Still open" items="" say="Nothing is open."/>
+      </timeline>
+    </tsvg>
+
+  Lists: items separated by |. An item may carry a detail after :: ("Auto layout :: rows, columns, grids").
+  Every text prop takes @string ids for more languages (items="@c1 | @c2").
+-->
+<tsvglib name="report" version="1.1.0" params="key=''" doc="Ticket and work reports that SHOW the work: flow / sequence / architecture diagrams, highlighted code and diffs, changed files, screenshots, numbers, before/after, plus title and lists.">
+  <import src="../base/base.tsvgl" as="b" key="%{key}"/>
+  <import src="../icons/icons.tsvgl" as="i"/>
+
+  <component id="title" props="title, sub='', say='', dur=auto, in=fade 0.45" doc="Opening scene: gradient title + one-line subtitle.">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="5" chapter="%{title}">
+      <if test="%{say}"><say id="%{say#}" at="0.5" text="%{say}"/></if>
+      <text x="=W/2" y="=H/2-50" size="96" size.portrait="72" maxw="1700" maxw.portrait="960" weight="800" align="center" text="%{title}" fill="url(#b:ink)">
+        <anim prop="opacity" from="0" to="1" dur="0.7"/><anim prop="scale" from="0.94" to="1" dur="0.9" ease="back"/>
+      </text>
+      <if test="%{sub}">
+        <text x="=W/2" y="=H/2+150" y.portrait="=H/2+230" size="38" maxw="1500" maxw.portrait="940" align="center" fill="$muted" text="%{sub}" at="0.8">
+          <anim prop="opacity" from="0" to="1" dur="0.6"/>
+        </text>
+      </if>
+    </scene>
+  </component>
+
+  <component id="list" props="title, items, kind=change, empty='Nothing open ✓', say='', dur=auto, chapter='', in=fade 0.45"
+             doc="Rows that appear one by one. kind: change (✓ panels) | check (✓) | open (!) | step (1 2 3) | no (✗). items: a | b | c, each may be 'title :: detail'.">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="=2.5 + 1.0*%{items:count}" chapter="%{chapter|title}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <b:heading text="%{title}"/>
+      <if test="%{items}">
+        <each items="%{items}" as="it">
+          <group x="=W/2-720" x.portrait="90" y="=H/2 + 40 + (%{it_i} - (%{it_n}-1)/2) * (%{it_n} > 4 ? 120 : 150)" y.portrait="=H/2 + 40 + (%{it_i} - (%{it_n}-1)/2) * 200" at="=0.8 + %{it_i}*0.7">
+            <anim prop="opacity" from="0" to="1" dur="0.4"/><anim prop="x" from="=W/2-750" from.portrait="60" to="=W/2-720" to.portrait="90" dur="0.5"/>
+            <if test="%{kind} == change"><rect x="-30" y="=%{it_n} > 4 ? -50 : -60" w="1500" w.portrait="930" h="=%{it_n} > 4 ? 100 : 120" r="22" fill="$panel"/></if>
+            <if test="%{kind} == step"><b:num n="%{it_1}" x="30"/></if>
+            <if test="%{kind} == open"><use ref="b:dot" x="30" y="0"/></if>
+            <if test="%{kind} == no"><use ref="b:cross" x="30" y="0"/></if>
+            <if test="%{kind} == change"><use ref="b:tick" x="30" y="0"/></if>
+            <if test="%{kind} == check"><use ref="b:tick" x="30" y="0"/></if>
+            <if test="%{it.1}">
+              <text x="80" y="-20" size="38" size.portrait="34" weight="700" maxw="1360" maxw.portrait="800" fill="$fg" rich="1" text="%{it.0}"/>
+              <text x="80" y="24" size="28" size.portrait="26" maxw="1360" maxw.portrait="800" fill="$muted" rich="1" text="%{it.1}"/>
+              <else><text x="80" y="0" size="40" size.portrait="34" maxw="1360" maxw.portrait="800" fill="$fg" rich="1" text="%{it.0}"/></else>
+            </if>
+          </group>
+        </each>
+        <else><text x="=W/2" y="=H/2" size="44" align="center" fill="$good" text="%{empty}" at="0.6"><anim prop="opacity" from="0" to="1" dur="0.5"/></text></else>
+      </if>
+    </scene>
+  </component>
+
+  <component id="shot" props="src, box='', caption='', say='', dur=auto, chapter='Where to look', in=fade 0.45"
+             doc="A screenshot (fit inside the frame) with an optional highlight box: box='x y w h' as fractions of the image (0–1).">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="6" chapter="%{chapter}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <group x="=W/2" y="=H/2-40" y.portrait="=H/2-60">
+        <image src="%{src}" x="0" y="0" ax="0.5" ay="0.5" w="1500" h="860" w.portrait="1000" h.portrait="1300" r="16" shadow="0 24 60 #0009" fit="contain">
+          <anim prop="opacity" from="0" to="1" dur="0.5"/>
+        </image>
+        <if test="%{box}">
+          <!-- the box follows the picture inside the frame (fit=contain): fw × fh is the drawn image -->
+          <rect x="=(num('%{box}',0) - 0.5) * fitw(aspect('%{src}'), portrait ? 1000 : 1500, portrait ? 1300 : 860)" y="=(num('%{box}',1) - 0.5) * fith(aspect('%{src}'), portrait ? 1000 : 1500, portrait ? 1300 : 860)"
+                w="=num('%{box}',2) * fitw(aspect('%{src}'), portrait ? 1000 : 1500, portrait ? 1300 : 860)" h="=num('%{box}',3) * fith(aspect('%{src}'), portrait ? 1000 : 1500, portrait ? 1300 : 860)" r="14" fill="none" stroke="$accent2" sw="6" at="1.5" shadow="0 0 24 $accent2">
+            <anim prop="opacity" from="0" to="1" dur="0.4"/><anim prop="scale" from="1.15" to="1" dur="0.6" ease="back"/>
+          </rect>
+        </if>
+      </group>
+      <b:pill text="%{caption}" at="2"/>
+    </scene>
+  </component>
+
+  <component id="stat" props="value, label, sub='', prefix='', suffix='', decimals=0, say='', dur=auto, chapter='', in=fade 0.45"
+             doc="One big number that counts up, with a label. value is a number.">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="5" chapter="%{chapter|label}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <text x="=W/2" y="=H/2-60" size="220" size.portrait="180" weight="800" align="center" fill="url(#b:ink)"
+            text="='%{prefix}' + fmt(%{value} * ease(clamp(T/1.6, 0, 1), 'out'), %{decimals}) + '%{suffix}'"/>
+      <text x="=W/2" y="=H/2+110" size="48" maxw="1500" maxw.portrait="940" weight="700" align="center" text="%{label}" at="0.6"><anim prop="opacity" from="0" to="1" dur="0.5"/></text>
+      <if test="%{sub}"><text x="=W/2" y="=H/2+180" size="32" maxw="1500" maxw.portrait="940" align="center" fill="$muted" text="%{sub}" at="1"><anim prop="opacity" from="0" to="1" dur="0.5"/></text></if>
+    </scene>
+  </component>
+
+  <component id="compare" props="before, after, ltitle=Before, rtitle=After, title='', say='', dur=auto, chapter='Before / after', in=fade 0.45"
+             doc="Two panels side by side (stacked on portrait). before/after: items separated by |.">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="=3.5 + 0.5*(%{before:count} + %{after:count})" chapter="%{chapter}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <if test="%{title}"><b:heading text="%{title}" y="130"/></if>
+      <group x="=W/2-780" y="260" x.portrait="90" y.portrait="330" at="0.6">
+        <anim prop="opacity" from="0" to="1" dur="0.5"/>
+        <each items="%{before}" as="it"><if test="%{it_i} == 0"><rect x="0" y="0" w="740" w.portrait="900" h="=130 + %{it_n}*90" r="24" fill="$panel" stroke="$line" sw="2"/></if></each>
+        <text x="40" y="60" size="40" weight="800" fill="$muted" text="%{ltitle}"/>
+        <each items="%{before}" as="it"><group x="60" y="=150 + %{it_i}*90"><use ref="b:cross" x="0" y="0"/><text x="44" y="0" size="32" maxw="610" maxw.portrait="770" fill="$fg" text="%{it}"/></group></each>
+      </group>
+      <group x="=W/2+40" y="260" x.portrait="90" y.portrait="990" at="1.6">
+        <anim prop="opacity" from="0" to="1" dur="0.5"/><anim prop="scale" from="0.96" to="1" dur="0.5"/>
+        <each items="%{after}" as="it"><if test="%{it_i} == 0"><rect x="0" y="0" w="740" w.portrait="900" h="=130 + %{it_n}*90" r="24" fill="$panel" stroke="$accent" sw="3"/></if></each>
+        <text x="40" y="60" size="40" weight="800" fill="$accent" text="%{rtitle}"/>
+        <each items="%{after}" as="it"><group x="60" y="=150 + %{it_i}*90"><use ref="b:tick" x="0" y="0"/><text x="44" y="0" size="32" maxw="610" maxw.portrait="770" fill="$fg" text="%{it}"/></group></each>
+      </group>
+    </scene>
+  </component>
+
+  <component id="code" props="code, lang='', hl='', note='', title='', file='', say='', dur=auto, chapter='Code', in=fade 0.45"
+             doc="A code window that types itself, syntax-highlighted. lang: ts js py go dart rust java kotlin swift c sh sql json yaml html css. hl='4' or '3-5': those lines light up (the rest dim) after typing, with note beside them. code: lines separated by a new line (&amp;#10; in an attribute) or ‖. Keep it under 14 lines.">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="=4 + 0.45*%{code:count}" chapter="%{chapter}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <if test="%{title}"><b:heading text="%{title}" y="110"/></if>
+      <group x="=W/2-820" y="=H/2 - (100 + %{code:count}*46)/2 + 40" x.portrait="40" y.portrait="=H/2 - (100 + %{code:count}*40)/2 + 20">
+        <anim prop="opacity" from="0" to="1" dur="0.5"/><anim prop="y" from="=H/2 - (100 + %{code:count}*46)/2 + 80" from.portrait="=H/2 - (100 + %{code:count}*40)/2 + 60" dur="0.6" ease="out"/>
+        <rect x="0" y="0" w="1640" w.portrait="1000" h="=110 + %{code:count}*46" h.portrait="=110 + %{code:count}*40" r="24" fill="#0d1117" fill.light="#ffffff" stroke="$line" sw="2" shadow="0 30 70 #0008"/>
+        <rect x="0" y="0" w="1640" w.portrait="1000" h="64" r="24" fill="#161b22" fill.light="#f3f1eb"/>
+        <rect x="0" y="40" w="1640" w.portrait="1000" h="24" fill="#161b22" fill.light="#f3f1eb"/>
+        <circle x="36" y="32" r="9" fill="#ff5f57"/><circle x="64" y="32" r="9" fill="#febc2e"/><circle x="92" y="32" r="9" fill="#28c840"/>
+        <text x="130" y="33" size="22" font="JetBrains Mono" fill="$muted" text="%{file}"/>
+        <each items="%{code}" sep="lines" keep="1" as="ln">
+          <group y="=96 + %{ln_i}*46" y.portrait="=96 + %{ln_i}*40">
+            <if test="%{hl}">
+              <rect x="0" y="-22" y.portrait="-19" w="1640" w.portrait="1000" h="44" h.portrait="38" fill="$accent"
+                    opacity="=(%{ln_1} &gt;= %{hl:lo} &amp;&amp; %{ln_1} &lt;= %{hl:hi}) ? 0.16 * clamp((T - (0.9 + %{code:count}*0.3))/0.4, 0, 1) : 0"/>
+            </if>
+            <text x="28" y="0" size="22" size.portrait="18" font="JetBrains Mono" fill="$muted" opacity="0.5" align="left" text="%{ln_1}" at="=0.6 + %{ln_i}*0.3"/>
+            <text x="80" x.portrait="64" y="0" size="28" size.portrait="24" font="JetBrains Mono" syntax="%{lang|file}" fill="$fg" text="\%{ln}" at="=0.6 + %{ln_i}*0.3"
+                  opacity="=%{hl:lo} == 0 || (%{ln_1} &gt;= %{hl:lo} &amp;&amp; %{ln_1} &lt;= %{hl:hi}) ? 1 : 1 - 0.65 * clamp((T - (0.9 + %{code:count}*0.3))/0.4, 0, 1)">
+              <anim prop="reveal" from="0" to="1" dur="0.3" ease="linear"/>
+            </text>
+          </group>
+        </each>
+      </group>
+      <if test="%{note}">
+        <group x="=W/2" y="=H-90" y.portrait="=H-200" at="=1.2 + %{code:count}*0.3">
+          <anim prop="opacity" from="0" to="1" dur="0.4"/><anim prop="y" from="=H-70" from.portrait="=H-180" dur="0.5" ease="out"/>
+          <rect x="-700" x.portrait="-480" y="-40" w="1400" w.portrait="960" h="80" r="40" fill="$accent"/>
+          <text x="0" y="0" size="30" size.portrait="28" maxw="1340" maxw.portrait="900" align="center" weight="700" fill="$bg" rich="1" text="%{note}"/>
+        </group>
+      </if>
+    </scene>
+  </component>
+
+  <component id="diff" props="code, file='', title='', note='', say='', dur=auto, chapter='Diff', in=fade 0.45"
+             doc="A diff that types itself: lines starting with + glow green, - red (struck), others plain. code: lines separated by a new line (&amp;#10;) or ‖. note = one rich line under it.">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="=4 + 0.45*%{code:count}" chapter="%{chapter}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <if test="%{title}"><b:heading text="%{title}" y="110"/></if>
+      <group x="=W/2-820" y="=H/2 - (100 + %{code:count}*46)/2 + 40" x.portrait="40" y.portrait="=H/2 - (100 + %{code:count}*40)/2 + 20">
+        <anim prop="opacity" from="0" to="1" dur="0.5"/>
+        <rect x="0" y="0" w="1640" w.portrait="1000" h="=110 + %{code:count}*46" h.portrait="=110 + %{code:count}*40" r="24" fill="#0d1117" fill.light="#ffffff" stroke="$line" sw="2" shadow="0 30 70 #0008"/>
+        <rect x="0" y="0" w="1640" w.portrait="1000" h="64" r="24" fill="#161b22" fill.light="#f3f1eb"/>
+        <rect x="0" y="40" w="1640" w.portrait="1000" h="24" fill="#161b22" fill.light="#f3f1eb"/>
+        <circle x="36" y="32" r="9" fill="#ff5f57"/><circle x="64" y="32" r="9" fill="#febc2e"/><circle x="92" y="32" r="9" fill="#28c840"/>
+        <text x="130" y="33" size="22" font="JetBrains Mono" fill="$muted" text="%{file}"/>
+        <each items="%{code}" sep="lines" keep="1" as="ln">
+          <group y="=96 + %{ln_i}*46" y.portrait="=96 + %{ln_i}*40" at="=0.6 + %{ln_i}*0.3">
+            <if test="%{ln:first} == +"><rect x="0" y="-22" y.portrait="-19" w="1640" w.portrait="1000" h="44" h.portrait="38" fill="#2ea043" opacity="0.2"><anim prop="opacity" from="0.5" to="0.2" dur="0.8"/></rect></if>
+            <if test="%{ln:first} == -"><rect x="0" y="-22" y.portrait="-19" w="1640" w.portrait="1000" h="44" h.portrait="38" fill="#f85149" opacity="0.16"/></if>
+            <text x="40" y="0" size="27" size.portrait="22" font="JetBrains Mono" syntax="diff" fill="$fg" text="\%{ln}">
+              <anim prop="reveal" from="0" to="1" dur="0.3" ease="linear"/>
+            </text>
+          </group>
+        </each>
+      </group>
+      <if test="%{note}">
+        <group x="=W/2" y="=H-90" y.portrait="=H-200" at="=1.2 + %{code:count}*0.3">
+          <anim prop="opacity" from="0" to="1" dur="0.4"/>
+          <rect x="-700" x.portrait="-480" y="-40" w="1400" w.portrait="960" h="80" r="40" fill="$accent"/>
+          <text x="0" y="0" size="30" size.portrait="28" maxw="1340" maxw.portrait="900" align="center" weight="700" fill="$bg" rich="1" text="%{note}"/>
+        </group>
+      </if>
+    </scene>
+  </component>
+
+  <component id="flow" props="nodes, icons='', arrows='', focus='', title='', note='', say='', dur=auto, chapter='', in=fade 0.45"
+             doc="How it flows: 2–5 boxes joined by arrows that draw on, with packets travelling along them (left → right; top → bottom on portrait). nodes: 'Browser :: React app | API :: Cloud Run | Postgres'. icons: Lucide names in the same order ('globe | server | database'). arrows: a label per arrow ('POST /login | SELECT user'). focus: the 1-based node to highlight. note: one rich line at the bottom.">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="=3 + 1.1*%{nodes:count}" chapter="%{chapter|title}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <if test="%{title}"><b:heading text="%{title}"/></if>
+      <!-- arrows first (under the boxes) -->
+      <each items="%{nodes}" as="a">
+        <if test="%{a_last} == 0">
+          <group x="=W/2 + (%{a_i} - (%{a_n}-1)/2) * min(560, 1560/max(1, %{a_n}-1)) + min(300, min(560, 1560/max(1, %{a_n}-1)) - 110)/2 + 12" y="=H/2+40"
+                 x.portrait="=W/2" y.portrait="=H/2 + (%{a_i} - (%{a_n}-1)/2) * min(330, 1000/max(1, %{a_n}-1)) + 105 + 12" rot.portrait="90" at="=0.9 + %{a_i}*1.0">
+            <line x1="0" y1="0" x2="=min(560, 1560/max(1, %{a_n}-1)) - min(300, min(560, 1560/max(1, %{a_n}-1)) - 110) - 24" x2.portrait="=min(330, 1000/max(1, %{a_n}-1)) - 210 - 24" y2="0" stroke="$muted" sw="4" dash="10 10">
+              <anim prop="draw" from="0" to="1" dur="0.5" ease="out"/>
+            </line>
+            <path d="M -16 -11 L 0 0 L -16 11" x="=min(560, 1560/max(1, %{a_n}-1)) - min(300, min(560, 1560/max(1, %{a_n}-1)) - 110) - 24" x.portrait="=min(330, 1000/max(1, %{a_n}-1)) - 210 - 24" fill="none" stroke="$muted" sw="4" at="0.45"/>
+            <circle x="=lerp(0, min(560, 1560/max(1, %{a_n}-1)) - min(300, min(560, 1560/max(1, %{a_n}-1)) - 110) - 40, fract(max(0, T - (1.6 + %{a_i}*1.0)) / 1.3))"
+                    x.portrait="=lerp(0, min(330, 1000/max(1, %{a_n}-1)) - 250, fract(max(0, T - (1.6 + %{a_i}*1.0)) / 1.3))" y="0" r="11" fill="$accent2" shadow="0 0 18 $accent2"
+                    opacity="=T &gt; 1.6 + %{a_i}*1.0 ? 1 : 0"/>
+          </group>
+          <each items="%{arrows}" as="lb">
+            <if test="%{lb_i} == %{a_i}">
+              <text x="=W/2 + (%{a_i} + 0.5 - (%{a_n}-1)/2) * min(560, 1560/max(1, %{a_n}-1))" y="=min(560, 1560/max(1, %{a_n}-1)) - min(300, min(560, 1560/max(1, %{a_n}-1)) - 110) &lt; 200 ? H/2 - 125 : H/2 - 4" align="center" size="26" weight="600" font="JetBrains Mono" fill="$accent" maxw="=min(560, 1560/max(1, %{a_n}-1)) - min(300, min(560, 1560/max(1, %{a_n}-1)) - 110) &lt; 200 ? min(560, 1560/max(1, %{a_n}-1)) - 30 : min(560, 1560/max(1, %{a_n}-1)) - min(300, min(560, 1560/max(1, %{a_n}-1)) - 110) - 20"
+                    x.portrait="=W/2 + 40" y.portrait="=H/2 + (%{a_i} + 0.5 - (%{a_n}-1)/2) * min(330, 1000/max(1, %{a_n}-1))" align.portrait="left" maxw.portrait="460" text="%{lb}" at="=1.3 + %{a_i}*1.0">
+                <anim prop="opacity" from="0" to="1" dur="0.4"/>
+              </text>
+            </if>
+          </each>
+        </if>
+      </each>
+      <each items="%{nodes}" as="it">
+        <group x="=W/2 + (%{it_i} - (%{it_n}-1)/2) * min(560, 1560/max(1, %{it_n}-1))" y="=H/2+40" x.portrait="=W/2" y.portrait="=H/2 + (%{it_i} - (%{it_n}-1)/2) * min(330, 1000/max(1, %{it_n}-1))" at="=0.5 + %{it_i}*1.0">
+          <anim prop="opacity" from="0" to="1" dur="0.4"/><anim prop="scale" from="0.85" to="1" dur="0.5" ease="back"/>
+          <if test="%{it_1} == %{focus}">
+            <rect x="=-min(300, min(560, 1560/max(1, %{it_n}-1)) - 110)/2 - 10" x.portrait="-360" y="-115" w="=min(300, min(560, 1560/max(1, %{it_n}-1)) - 110) + 20" w.portrait="720" h="230" r="34" fill="none" stroke="$accent2" sw="4"
+                  opacity="=0.5 + 0.5*sin(T*4)" shadow="0 0 30 $accent2"/>
+          </if>
+          <rect x="=-min(300, min(560, 1560/max(1, %{it_n}-1)) - 110)/2" x.portrait="-350" y="-105" w="=min(300, min(560, 1560/max(1, %{it_n}-1)) - 110)" w.portrait="700" h="210" r="28" fill="$panel" stroke="$line" sw="2" shadow="0 18 40 #0006"/>
+          <each items="%{icons}" as="ic">
+            <if test="%{ic_i} == %{it_i}"><i:icon name="%{ic}" size="64" color="$accent" x="0" y="-38" drawin="0.6"/></if>
+          </each>
+          <if test="%{icons}">
+            <text x="0" y="34" size="32" weight="800" align="center" maxw="=min(300, min(560, 1560/max(1, %{it_n}-1)) - 110) - 30" maxw.portrait="640" fill="$fg" text="%{it.0}"/>
+            <if test="%{it.1}"><text x="0" y="74" size="22" align="center" maxw="=min(300, min(560, 1560/max(1, %{it_n}-1)) - 110) - 30" maxw.portrait="640" fill="$muted" text="%{it.1}"/></if>
+            <else>
+              <text x="0" y="-12" size="34" weight="800" align="center" maxw="=min(300, min(560, 1560/max(1, %{it_n}-1)) - 110) - 30" maxw.portrait="640" fill="$fg" text="%{it.0}"/>
+              <if test="%{it.1}"><text x="0" y="36" size="24" align="center" maxw="=min(300, min(560, 1560/max(1, %{it_n}-1)) - 110) - 30" maxw.portrait="640" fill="$muted" text="%{it.1}"/></if>
+            </else>
+          </if>
+        </group>
+      </each>
+      <b:pill text="%{note}" at="=1 + %{nodes:count}*1.0"/>
+    </scene>
+  </component>
+
+  <component id="seq" props="actors, steps, title='', note='', say='', dur=auto, chapter='', in=fade 0.45"
+             doc="A sequence diagram: who calls whom, in order. actors: 'Browser | API | Postgres' (2–4). steps: 'from>to :: message', 1-based ('1>2 :: POST /login | 2>3 :: SELECT user | 3>2 :: row | 2>1 :: 200 + cookie'). Arrows appear one by one, a dot runs along each.">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="=3 + 0.9*%{steps:count}" chapter="%{chapter|title}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <if test="%{title}"><b:heading text="%{title}" y="110"/></if>
+      <each items="%{actors}" as="ac">
+        <group x="=W/2 + (%{ac_i} - (%{ac_n}-1)/2) * min(520, 1500/max(1, %{ac_n}-1))" x.portrait="=W/2 + (%{ac_i} - (%{ac_n}-1)/2) * min(320, 800/max(1, %{ac_n}-1))" y="0" at="=0.3 + %{ac_i}*0.25">
+          <anim prop="opacity" from="0" to="1" dur="0.4"/>
+          <line x1="0" y1="290" y1.portrait="420" x2="0" y2="=H-110" y2.portrait="=H-260" stroke="$line" sw="3" dash="8 10"/>
+          <rect x="-140" x.portrait="=-(min(320, 800/max(1, %{ac_n}-1)) - 24)/2" y="200" y.portrait="330" w="280" w.portrait="=min(320, 800/max(1, %{ac_n}-1)) - 24" h="90" r="20" fill="$panel" stroke="$accent" sw="2"/>
+          <text x="0" y="245" y.portrait="375" size="30" size.portrait="26" weight="800" align="center" maxw="260" maxw.portrait="=min(320, 800/max(1, %{ac_n}-1)) - 40" fill="$fg" text="%{ac}"/>
+        </group>
+      </each>
+      <each items="%{steps}" as="st">
+        <group y="=350 + (%{st_i} + 0.5) * min(110, (H - 470)/max(1, %{st_n}))" y.portrait="=480 + (%{st_i} + 0.5) * min(150, (H - 760)/max(1, %{st_n}))" at="=1.0 + %{st_i}*0.9">
+          <anim prop="opacity" from="0" to="1" dur="0.3"/>
+          <line x1="=W/2 + (%{st.0:lo} - 1 - (%{actors:count}-1)/2) * (portrait ? min(320, 800/max(1, %{actors:count}-1)) : min(520, 1500/max(1, %{actors:count}-1)))" y1="0"
+                x2="=W/2 + (%{st.0:hi} - 1 - (%{actors:count}-1)/2) * (portrait ? min(320, 800/max(1, %{actors:count}-1)) : min(520, 1500/max(1, %{actors:count}-1))) - 14 * sign(%{st.0:hi} - %{st.0:lo})" y2="0" stroke="$accent" sw="4">
+            <anim prop="draw" from="0" to="1" dur="0.45" ease="out"/>
+          </line>
+          <path d="M -16 -10 L 0 0 L -16 10" fill="none" stroke="$accent" sw="4" at="0.4"
+                x="=W/2 + (%{st.0:hi} - 1 - (%{actors:count}-1)/2) * (portrait ? min(320, 800/max(1, %{actors:count}-1)) : min(520, 1500/max(1, %{actors:count}-1))) - 12 * sign(%{st.0:hi} - %{st.0:lo})"
+                sx="=%{st.0:hi} &lt; %{st.0:lo} ? -1 : 1"/>
+          <text x="=W/2 + ((%{st.0:lo} + %{st.0:hi})/2 - 1 - (%{actors:count}-1)/2) * (portrait ? min(320, 800/max(1, %{actors:count}-1)) : min(520, 1500/max(1, %{actors:count}-1)))" y="-26" y.portrait="-28"
+                size="26" size.portrait="24" font="JetBrains Mono" weight="600" align="center" maxw="=(portrait ? min(320, 800/max(1, %{actors:count}-1)) : min(520, 1500/max(1, %{actors:count}-1))) * max(1, abs(%{st.0:hi} - %{st.0:lo})) - 30" fill="$fg" text="%{st.1}" at="0.2">
+            <anim prop="opacity" from="0" to="1" dur="0.3"/>
+          </text>
+          <circle r="9" fill="$accent2" shadow="0 0 14 $accent2" y="0"
+                  x="=W/2 + (lerp(%{st.0:lo}, %{st.0:hi}, clamp((T - (1.0 + %{st_i}*0.9))/0.45, 0, 1)) - 1 - (%{actors:count}-1)/2) * (portrait ? min(320, 800/max(1, %{actors:count}-1)) : min(520, 1500/max(1, %{actors:count}-1)))"
+                  opacity="=T &lt; 1.0 + %{st_i}*0.9 + 0.45 ? 1 : 0"/>
+        </group>
+      </each>
+      <b:pill text="%{note}" at="=1.2 + %{steps:count}*0.9"/>
+    </scene>
+  </component>
+
+  <component id="arch" props="layers, links='', focus='', title='', note='', say='', dur=auto, chapter='', in=fade 0.45"
+             doc="An architecture map: layers from top to bottom, each with its parts, joined by arrows. layers: 'Clients :: Web, Phone | Backend :: API, Worker | Data :: Postgres, Redis' (2–4 layers, ≤4 parts each). links: a label per gap ('HTTPS | SQL'). focus: the part to highlight ('Worker').">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="=3 + 1.2*%{layers:count}" chapter="%{chapter|title}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <if test="%{title}"><b:heading text="%{title}" y="110"/></if>
+      <each items="%{layers}" as="ly">
+        <group y="=H/2 + 50 + (%{ly_i} - (%{ly_n}-1)/2) * min(250, 720/max(1, %{ly_n}-1))" y.portrait="=H/2 + 80 + (%{ly_i} - (%{ly_n}-1)/2) * min(400, 1250/max(1, %{ly_n}-1))" at="=0.5 + %{ly_i}*1.0">
+          <anim prop="opacity" from="0" to="1" dur="0.4"/><anim prop="x" from="-30" to="0" dur="0.5" ease="out"/>
+          <rect x="90" x.portrait="40" y="-85" w="=W-180" w.portrait="=W-80" h="170" r="30" fill="$panel" opacity="0.55" stroke="$line" sw="2"/>
+          <text x="140" x.portrait="80" y="0" y.portrait="-112" size="26" weight="800" ls="3" fill="$muted" text="%{ly.0}" maxw="230"/>
+          <each items="%{ly.1}" sep="," as="pt">
+            <group x="=W/2 + 140 + (%{pt_i} - (%{pt_n}-1)/2) * min(380, 1200/max(1, %{pt_n}-1))" x.portrait="=W/2 + (%{pt_i} - (%{pt_n}-1)/2) * min(320, 700/max(1, %{pt_n}-1))" at="=0.3 + %{pt_i}*0.2">
+              <anim prop="scale" from="0.9" to="1" dur="0.4" ease="back"/>
+              <if test="%{pt} == %{focus}">
+                <rect x="-170" x.portrait="-150" y="-62" w="340" w.portrait="300" h="124" r="24" fill="none" stroke="$accent2" sw="4" shadow="0 0 26 $accent2" opacity="=0.55 + 0.45*sin(T*4)"/>
+              </if>
+              <rect x="-160" x.portrait="-140" y="-52" w="320" w.portrait="280" h="104" r="20" fill="$panel"/>
+              <rect x="-160" x.portrait="-140" y="-52" w="320" w.portrait="280" h="104" r="20" fill="none" stroke="$accent" sw="2" opacity="0.6"/>
+              <text x="0" y="0" size="32" size.portrait="28" weight="700" align="center" maxw="290" maxw.portrait="250" fill="$fg" text="%{pt}"/>
+            </group>
+          </each>
+          <if test="%{ly_last} == 0">
+            <group x="=W/2 + 140" x.portrait="=W/2" y="85" at="0.6">
+              <line x1="0" y1="0" x2="0" y2="=min(250, 720/max(1, %{ly_n}-1)) - 170 - 10" y2.portrait="=min(400, 1250/max(1, %{ly_n}-1)) - 170 - 40" stroke="$accent" sw="4" dash="8 8">
+                <anim prop="draw" from="0" to="1" dur="0.4"/>
+              </line>
+              <circle x="0" r="8" fill="$accent2" y="=lerp(0, min(250, 720/max(1, %{ly_n}-1)) - 190, fract(max(0, T - 1.2 - %{ly_i}*1.0)/1.1))" y.portrait="=lerp(0, min(400, 1250/max(1, %{ly_n}-1)) - 220, fract(max(0, T - 1.2 - %{ly_i}*1.0)/1.1))"/>
+              <each items="%{links}" as="lk">
+                <if test="%{lk_i} == %{ly_i}">
+                  <text x="26" y="=(min(250, 720/max(1, %{ly_n}-1)) - 170)/2" y.portrait="=(min(400, 1250/max(1, %{ly_n}-1)) - 170 - 30)/2" size="24" font="JetBrains Mono" weight="600" fill="$accent" text="%{lk}"/>
+                </if>
+              </each>
+            </group>
+          </if>
+        </group>
+      </each>
+      <b:pill text="%{note}" at="=1 + %{layers:count}*1.0"/>
+    </scene>
+  </component>
+
+  <component id="files" props="files, title='Where it changed', say='', dur=auto, chapter='', in=fade 0.45"
+             doc="The files a change touched, git style: 'M src/auth/login.ts :: token refresh once | A src/auth/session.ts :: new | D src/old.ts'. M modified (blue), A added (green), D deleted (red), R renamed.">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="=3 + 0.7*%{files:count}" chapter="%{chapter|title}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <b:heading text="%{title}"/>
+      <each items="%{files}" as="f">
+        <group x="=W/2-760" x.portrait="60" y="=H/2 + 40 + (%{f_i} - (%{f_n}-1)/2) * min(110, 700/max(1, %{f_n}))" y.portrait="=H/2 + 40 + (%{f_i} - (%{f_n}-1)/2) * min(170, 1300/max(1, %{f_n}))" at="=0.7 + %{f_i}*0.5">
+          <anim prop="opacity" from="0" to="1" dur="0.35"/><anim prop="x" from="=W/2-790" from.portrait="30" to="=W/2-760" to.portrait="60" dur="0.4"/>
+          <rect x="0" y="-26" w="52" h="52" r="12" fill="$accent"/>
+          <if test="%{f.0:first} == A"><rect x="0" y="-26" w="52" h="52" r="12" fill="$good"/></if>
+          <if test="%{f.0:first} == D"><rect x="0" y="-26" w="52" h="52" r="12" fill="$bad"/></if>
+          <if test="%{f.0:first} == R"><rect x="0" y="-26" w="52" h="52" r="12" fill="$warn"/></if>
+          <text x="26" y="1" size="28" weight="800" align="center" font="JetBrains Mono" fill="$bg" text="%{f.0:first}"/>
+          <if test="%{f.1}">
+            <text x="80" y="-14" y.portrait="-18" size="32" size.portrait="28" font="JetBrains Mono" weight="600" maxw="1400" maxw.portrait="900" fill="$fg" text="%{f.0:rest}"/>
+            <text x="80" y="24" y.portrait="22" size="24" maxw="1400" maxw.portrait="900" fill="$muted" text="%{f.1}"/>
+            <else><text x="80" y="0" size="32" size.portrait="28" font="JetBrains Mono" weight="600" maxw="1400" maxw.portrait="900" fill="$fg" text="%{f.0:rest}"/></else>
+          </if>
+        </group>
+      </each>
+    </scene>
+  </component>
+  <component id="sum" props="text, kicker='In short', sub='', say='', dur=auto, chapter='In short', in=fade 0.45"
+             doc="The ending card: a small kicker and one sentence a teammate could repeat. text takes rich markup: [words]($accent) colours the key part, **bold**.">
+    <scene id="%{_uid}" dur="%{dur}" in="%{in}" min="5" chapter="%{chapter}">
+      <if test="%{say}"><say id="%{say#}" at="0.4" text="%{say}"/></if>
+      <text x="=W/2" y="=H/2-150" y.portrait="=H/2-260" size="30" weight="800" ls="6" align="center" fill="$accent" text="%{kicker}"><anim prop="opacity" from="0" to="1" dur="0.4"/></text>
+      <rect x="=W/2-60" y="=H/2-110" y.portrait="=H/2-220" w="120" h="6" r="3" fill="$accent2" at="0.3"><anim prop="sx" from="0" to="1" dur="0.5" ease="out"/></rect>
+      <text x="=W/2" y="=H/2+10" size="68" size.portrait="58" maxw="1500" maxw.portrait="920" lh="1.2" weight="800" align="center" fill="$fg" rich="1" split="word" stagger="0.06" text="%{text}" at="0.5">
+        <anim prop="opacity" from="0" to="1" dur="0.35"/><anim prop="y" from="=H/2+40" to="=H/2+10" dur="0.4" ease="out"/>
+      </text>
+      <if test="%{sub}"><text x="=W/2" y="=H/2+200" y.portrait="=H/2+300" size="32" maxw="1400" maxw.portrait="920" align="center" fill="$muted" text="%{sub}" at="1.6"><anim prop="opacity" from="0" to="1" dur="0.5"/></text></if>
+    </scene>
+  </component>
+</tsvglib>

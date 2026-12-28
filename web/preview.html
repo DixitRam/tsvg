@@ -1,6 +1,6 @@
 <!doctype html>
-<!-- TSVG preview page. `tsvg pack` puts this file in every .tsvgz as index.html (the document inline,
-     the player from the CDN), and `tsvg pack --html` writes it as one offline file (player and package inline).
+<!-- TSVG preview page. `tsvg pack` puts this file in every .tsvg.zip as index.html (the document inline,
+     the newest 0.x player from the CDN, falling back to the version it was made with), and `tsvg pack --html` writes it as one offline file (player and package inline).
      Open it in any browser: no TSVG player needed. -->
 <html lang="en">
 <head>
@@ -31,7 +31,7 @@
   try {
     const player = new TSVGPlayer(document.getElementById('v'), { base: location.href });
     const pkg = document.getElementById('tsvg-pkg');
-    if (pkg) { // offline build: the whole .tsvgz inline (base64)
+    if (pkg) { // offline build: the whole .tsvg.zip inline (base64)
       const bin = atob(pkg.textContent.trim()); const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       await player.loadPackage(bytes);

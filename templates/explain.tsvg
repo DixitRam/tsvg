@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  TSVG explainer template (tsvg new <dir> --template explain): "how does X work?" for a teammate, on tsvg:report.
+  Arc: the question → the map (arch) → one request through it (seq or flow) → the code that does it (code with hl)
+  → the one thing to remember. Use the real names (files, functions, services) from what you read; cite file:line in notes.
+  Scenes: tsvg lib report. More hand-made looks: tsvg new <dir> --style tech-explainer | codebase-explainer.
+-->
+<tsvg version="0.3" title="How X works">
+  <import src="tsvg:report" as="r" key="EXPLAIN"/>
+  <timeline>
+    <r:title title="How sign-in works" sub="From the button to the session cookie"
+             say="Here is what happens when you press sign in."/>
+    <r:arch title="The pieces" layers="Clients :: Web, Phone | Backend :: API, Auth worker | Data :: Postgres, Redis"
+            links="HTTPS | SQL + cache" focus="API"
+            say="Three layers: the apps, the backend, and the data. Sign in lives in the API."/>
+    <r:seq title="One sign-in, call by call" actors="Browser | API | Redis | Postgres"
+           steps="1>2 :: POST /login | 2>4 :: SELECT user | 4>2 :: row | 2>3 :: SET session | 2>1 :: 200 + cookie"
+           say="The browser posts the password, the API checks it in Postgres, stores a session in Redis, and sets a cookie."/>
+    <r:code title="Where it happens" file="src/auth/login.ts" lang="ts" hl="4-5" note="**login.ts:42** stores the session"
+            code="export async function login(req: Request) {‖  const { email, password } = await req.json();‖  const user = await users.verify(email, password);‖  const sid = await sessions.create(user.id);‖  return withCookie(json(user), 'sid', sid);‖}"
+            say="This is the function. Lines four and five create the session and send the cookie."/>
+    <r:sum text="The cookie holds [only a session id]($accent); everything else stays in Redis." sub="Sign out deletes the Redis key, so the cookie stops working at once."
+           say="The one thing to remember: the cookie holds only an id. The rest stays on the server."/>
+  </timeline>
+</tsvg>

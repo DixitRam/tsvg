@@ -45,9 +45,24 @@ void main() {
       await loadSystemFont('Apple Color Emoji', '/System/Library/Fonts/Apple Color Emoji.ttc');
       final sources = <String, (TsvgDoc, TsvgMedia)>{};
       for (final c in cases) {
+        // cases the web draws with real video frames: Flutter's painter only draws posters
+        if (((c['skip'] as List?) ?? const []).contains('flutter')) {
+          // ignore: avoid_print
+          print('skip ${c['name']}: not a Flutter case (skip: ${c['skip']})');
+          rows.add('| ${c['name']} | skipped (flutter) | | |');
+          continue;
+        }
         final file = c['file'] as String;
         if (!sources.containsKey(file)) {
-          final src = await openTsvgFile('$repo/$file');
+          // documents with imports: play the flattened package, as players do (tsvg pack flattens)
+          var path = '$repo/$file';
+          if (File(path).readAsStringSync().contains('<import')) {
+            final out = '${outDir.path}/${file.split('/').last}z';
+            final r = await Process.run('node', ['$repo/cli/tsvg.mjs', 'pack', path, '-o', out, '--no-preview']);
+            expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
+            path = out;
+          }
+          final src = await openTsvgFile(path);
           final doc = parseTsvg(src.xml);
           final media = await TsvgMedia.load(doc, src);
           expect(media.errors, isEmpty, reason: media.errors.join('; '));

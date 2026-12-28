@@ -1,7 +1,7 @@
 {
   "name": "tsvg",
-  "version": "0.3.4",
-  "description": "TSVG \u2014 Timeseries Scalable Vector Graphics: a vector video format with real video controls, languages, audio mixes, themes and layouts.",
+  "version": "0.14.3",
+  "description": "TSVG — Timeseries Scalable Vector Graphics: a vector video format with real video controls, languages, audio mixes, themes and layouts.",
   "license": "MIT",
   "bin": {
     "tsvg": "cli/tsvg.mjs"
@@ -10,22 +10,56 @@
     "web",
     "cli",
     "spec",
-    "skill",
-    "dist",
+    "skills",
+    "!skills/*/assets",
+    "libs",
+    "apps/editor",
+    "templates",
+    "examples/styles/catalog.json",
     "mod.ts",
+    "deno.json",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node cli/tsvg.mjs test",
+    "test": "node tests/unit.mjs && node cli/tsvg.mjs test",
     "test:update": "node cli/tsvg.mjs test --update",
     "validate": "node cli/tsvg.mjs validate examples/demo/demo.tsvg",
-    "pack": "node cli/tsvg.mjs pack examples/demo/demo.tsvg -o dist/demo.tsvgz",
-    "playground": "node playground/build.mjs",
+    "pack": "node cli/tsvg.mjs pack examples/demo/demo.tsvg -o dist/demo.tsvg.zip",
+    "playground": "node apps/playground/build.mjs",
     "docs": "node cli/tsvg.mjs serve .",
-    "build": "node scripts/build-dist.mjs"
+    "build": "node scripts/build-dist.mjs",
+    "try": "node scripts/build-dist.mjs && node scripts/try-dist.mjs"
   },
-  "dependencies": {
+  "peerDependencies": {
     "playwright-core": "^1.56.0"
+  },
+  "peerDependenciesMeta": {
+    "playwright-core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "playwright-core": "^1.56.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Panth977/tsvg.git"
+  },
+  "homepage": "https://panth977.github.io/tsvg/",
+  "keywords": [
+    "video",
+    "svg",
+    "animation",
+    "vector-video",
+    "explainer",
+    "narration",
+    "tts",
+    "flutter",
+    "ai-agents"
+  ],
+  "engines": {
+    "node": ">=20"
   }
 }

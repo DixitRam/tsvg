@@ -42,6 +42,23 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   }
 
+  testWidgets('a web mode document shows a message, not half a video, and the next one plays', (tester) async {
+    final c = await mount(tester, const Size(640, 360));
+    final web = '${Directory.current.parent.path}/examples/web/gsap.tsvg';
+    await tester.runAsync(() async => c.load(await openTsvgFile(web)));
+    await tester.pump();
+    expect(find.textContaining('This video needs web mode.'), findsOneWidget);
+    expect(find.textContaining('Cannot open'), findsNothing);
+    expect(c.loadError, isA<TsvgWebModeError>());
+    await c.play();
+    expect(c.playing, isFalse);
+    await tester.runAsync(() async => c.load(await openTsvgFile(demo)));
+    await tester.pump();
+    expect(find.textContaining('web mode'), findsNothing);
+    expect(c.ready, isTrue);
+    await settle(tester, c);
+  });
+
   testWidgets('a tap shows the controls without pausing; they hide 3 s later', (tester) async {
     const phone = Size(390, 260);
     final c = await mount(tester, phone);
@@ -226,6 +243,30 @@ void main() {
     await settle(tester, c);
   });
 
+  testWidgets('Chapters is the first settings row; picking one seeks to it', (tester) async {
+    final c = await mount(tester, const Size(960, 540));
+    final chs = c.tl!.chapters;
+    expect(chs.length, greaterThan(2));
+    await tester.tap(find.byKey(const ValueKey('tsvg-settings')));
+    await tester.pump();
+    final row = find.byKey(const ValueKey('tsvg-menu-__chapter'));
+    expect(row, findsOneWidget);
+    expect(tester.getTopLeft(row).dy, lessThan(tester.getTopLeft(find.byKey(const ValueKey('tsvg-menu-__rate'))).dy));
+    await tester.tap(row);
+    await tester.pump();
+    // m:ss  label per chapter, the current (first) one checked
+    expect(find.text('0:00  ${c.label(chs[0].label)}'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('tsvg-choice-__chapter-0')), matching: find.byIcon(Icons.check_rounded)),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('tsvg-choice-__chapter-2')));
+    await tester.pump();
+    expect(c.t, chs[2].t);
+    expect(c.chapterAt(c.t), chs[2]);
+    await settle(tester, c);
+  });
+
   testWidgets('keys, zoom chip and mouse click', (tester) async {
     final c = await mount(tester, const Size(960, 540));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
@@ -279,6 +320,35 @@ void main() {
     c.dispose();
   });
 
+  testWidgets('lines without a clip are read by the device voice when the playhead reaches them', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('tsvg-speech');
+    final f = File('${dir.path}/s.tsvg')
+      ..writeAsStringSync('<tsvg version="0.1"><layouts><layout id="l" w="320" h="180"/></layouts><timeline>'
+          '<scene id="a" dur="2"><say at="0.2" text="First line."/></scene><scene id="b" dur="2"><say at="0.5" text="Second line."/></scene>'
+          '</timeline></tsvg>');
+    final sp = _FakeSpeech();
+    final c = TsvgPlayerController(enableAudio: false, enableVideo: false, speech: sp);
+    await tester.runAsync(() async => c.load(await openTsvgFile(f.path)));
+    await tester.pumpWidget(MaterialApp(home: SizedBox(width: 320, height: 180, child: TsvgPlayer(controller: c, controls: false))));
+    await c.play();
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(sp.said, ['en:First line.', 'en:Second line.']);
+    c.pause();
+    expect(sp.stops, greaterThan(0));
+    c.deviceVoice = false;
+    c.seek(0);
+    await c.play();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(sp.said.length, 2); // captions only
+    c.pause();
+    c.dispose();
+    dir.deleteSync(recursive: true);
+  });
+
   testWidgets('auto layout picks the closest aspect ratio', (tester) async {
     final c = TsvgPlayerController(enableAudio: false);
     await tester.runAsync(() async => c.load(await openTsvgFile(demo)));
@@ -286,4 +356,13 @@ void main() {
     expect(c.layoutFor(const Size(800, 400)).id, 'landscape');
     c.dispose();
   });
+}
+
+class _FakeSpeech implements TsvgSpeech {
+  final said = <String>[];
+  var stops = 0;
+  @override
+  Future<void> speak(String text, {required String lang, double rate = 1, double volume = 1}) async => said.add('$lang:$text');
+  @override
+  Future<void> stop() async => stops++;
 }

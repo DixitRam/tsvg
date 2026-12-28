@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  TSVG report template (tsvg new <dir>), on the tsvg:report library. SHOW the work, don't list it.
+  A good report has at least one picture of how it works (flow / seq / arch) and one of what changed
+  (diff / code / files / shot). Lists are only for "how it was checked" and "still open".
+
+  Pick the scenes that fit, delete the rest, write their props (say = narration and caption, 1–3 short sentences):
+    <r:title  title sub/>
+    <r:flow   nodes="Browser :: React | API :: Cloud Run | Postgres" icons="globe | server | database" arrows="POST /login | SELECT" focus="2"/>
+    <r:seq    actors="Browser | API | Redis" steps="1>2 :: POST /login | 2>3 :: GET sess | 3>2 :: hit | 2>1 :: 200"/>
+    <r:arch   layers="Clients :: Web, Phone | Backend :: API, Worker | Data :: Postgres" links="HTTPS | SQL" focus="Worker"/>
+    <r:diff   file="src/a.ts" code="@@ … @@‖-  old line‖+  new line"/>              (lines start with + / - / space)
+    <r:code   file="src/a.ts" lang="ts" hl="3-4" note="…" code="line 1‖line 2‖…"/>    (≤ 14 lines; hl lights those lines)
+    <r:files  files="M src/a.ts :: why | A src/b.ts :: new | D src/c.ts"/>
+    <r:shot   src="shot.png" box="x y w h" caption="…"/>                         (a real screenshot; box = fractions)
+    <r:stat   value="42" suffix=" ms" label="…"/>     <r:compare before="a | b" after="c | d"/>     <r:sum text="One sentence to remember, [key part]($accent)."/>
+    <r:list   kind="check|open|step|change" title items="a | b :: detail"/>
+  Icons: Lucide names (tsvg icons <word>). Every scene takes note="…" or caption="…" for one rich line (**bold**, [word]($accent)).
+  Charts: <import src="tsvg:charts" as="c"/> then put <c:bars …/> inside a <scene>. Full list: tsvg lib report.
+  Then: tsvg make <file>.tsvg and LOOK at the preview sheets.
+-->
+<tsvg version="0.3" title="TICKET-1: what this report is about">
+  <import src="tsvg:report" as="r" key="TICKET-1"/>
+  <timeline>
+    <r:title title="What this report is about" sub="One line: the outcome, in plain words"
+             say="Here is what changed in this ticket, in under a minute."/>
+    <r:flow title="How it works now" nodes="Browser :: the app | API :: Cloud Run | Cache :: new | Database"
+            icons="globe | server | zap | database" arrows="POST /login | GET session | SELECT user" focus="3"
+            note="The **cache** answers first; the database only on a miss."
+            say="A request goes from the browser to the API, which now asks the cache before the database."/>
+    <r:diff title="The change" file="src/auth/login.ts"
+            code="@@ -10,3 +10,5 @@‖   const id = await readCookie(req);‖-  return db.users.find({ id });‖+  const hit = await cache.get(id);‖+  if (hit) return hit;‖   return db.users.find({ id });"
+            note="Two lines: ask the cache, return early on a hit."
+            say="This is the whole change: two new lines ask the cache and return early when it has the user."/>
+    <r:list kind="check" title="How it was checked" items="Tests: 42/42 pass | Logged in on phone and desktop :: second login 40 ms faster"
+            say="The tests pass, and logging in was tried by hand on both screens."/>
+    <r:list kind="open" title="Still open" items="Anything not verified, or a decision needed"
+            say="One thing is still open. It is listed here."/>
+  </timeline>
+</tsvg>

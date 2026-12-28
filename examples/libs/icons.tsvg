@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Lucide icons whose later subpaths start with a relative m (they used to shift: ORCH-89). Golden: icons-grid. -->
+<tsvg version="0.3" title="tsvg:icons grid" w="1920" h="1080" dur="2">
+  <import src="tsvg:icons" as="i"/>
+  <timeline>
+    <scene dur="2">
+      <i:icon name="cog" size="150" color="#ffffff" x="240" y="360"/>
+      <text x="240" y="490" size="26" align="center" fill="#9aa0a6" text="cog"/>
+      <i:icon name="box" size="150" color="#ffffff" x="446" y="360"/>
+      <text x="446" y="490" size="26" align="center" fill="#9aa0a6" text="box"/>
+      <i:icon name="code" size="150" color="#ffffff" x="652" y="360"/>
+      <text x="652" y="490" size="26" align="center" fill="#9aa0a6" text="code"/>
+      <i:icon name="code-xml" size="150" color="#ffffff" x="858" y="360"/>
+      <text x="858" y="490" size="26" align="center" fill="#9aa0a6" text="code-xml"/>
+      <i:icon name="trending-up" size="150" color="#ffffff" x="1064" y="360"/>
+      <text x="1064" y="490" size="26" align="center" fill="#9aa0a6" text="trending-up"/>
+      <i:icon name="trending-down" size="150" color="#ffffff" x="1270" y="360"/>
+      <text x="1270" y="490" size="26" align="center" fill="#9aa0a6" text="trending-down"/>
+      <i:icon name="chevrons-right" size="150" color="#ffffff" x="1476" y="360"/>
+      <text x="1476" y="490" size="26" align="center" fill="#9aa0a6" text="chevrons-right"/>
+      <i:icon name="accessibility" size="150" color="#ffffff" x="1682" y="360"/>
+      <text x="1682" y="490" size="26" align="center" fill="#9aa0a6" text="accessibility"/>
+      <i:icon name="usb" size="150" color="#ffffff" x="240" y="720"/>
+      <text x="240" y="850" size="26" align="center" fill="#9aa0a6" text="usb"/>
+      <i:icon name="file-code" size="150" color="#ffffff" x="446" y="720"/>
+      <text x="446" y="850" size="26" align="center" fill="#9aa0a6" text="file-code"/>
+      <i:icon name="sun-snow" size="150" color="#ffffff" x="652" y="720"/>
+      <text x="652" y="850" size="26" align="center" fill="#9aa0a6" text="sun-snow"/>
+      <i:icon name="person-standing" size="150" color="#ffffff" x="858" y="720"/>
+      <text x="858" y="850" size="26" align="center" fill="#9aa0a6" text="person-standing"/>
+      <i:icon name="alarm-clock" size="150" color="#ffffff" x="1064" y="720"/>
+      <text x="1064" y="850" size="26" align="center" fill="#9aa0a6" text="alarm-clock"/>
+      <i:icon name="airplay" size="150" color="#ffffff" x="1270" y="720"/>
+      <text x="1270" y="850" size="26" align="center" fill="#9aa0a6" text="airplay"/>
+      <i:icon name="git-branch" size="150" color="#ffffff" x="1476" y="720"/>
+      <text x="1476" y="850" size="26" align="center" fill="#9aa0a6" text="git-branch"/>
+      <i:icon name="database" size="150" color="#ffffff" x="1682" y="720"/>
+      <text x="1682" y="850" size="26" align="center" fill="#9aa0a6" text="database"/>
+    </scene>
+  </timeline>
+</tsvg>

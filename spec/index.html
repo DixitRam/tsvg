@@ -47,13 +47,15 @@
   <a href="#render">10. Rendering model</a>
   <a href="#player">11. Player requirements</a>
   <a href="#conf">12. Conformance</a>
-  <a href="#tools">13. Tools</a>
-  <a href="#future">14. Not in 0.1</a>
+  <a href="#libs">13. Libraries</a>
+  <a href="#tools">14. Tools</a>
+  <a href="#web">15. Web mode</a>
+  <a href="#future">16. Not yet</a>
 </aside>
 <main>
 <h1><span>TSVG</span> 0.2.2: Timeseries Scalable Vector Graphics</h1>
 <div class="muted">Draft specification · 0.2 · 2026-11-24 (0.1 documents play unchanged) · MIT · reference engine: <code>web/tsvg-core.js</code></div>
-<div class="hero"><a href="../playground/">▶ Playground</a><a href="https://github.com/Panth977/tsvg">GitHub</a><a href="#tools">CLI</a></div>
+<div class="hero"><a href="../apps/playground/">▶ Playground</a><a href="https://github.com/Panth977/tsvg">GitHub</a><a href="#tools">CLI</a></div>
 
 <h2 id="intro">1. Introduction</h2>
 <p>TSVG is a video format whose content is a small program rather than pixels. A TSVG document describes vector shapes, text and images on a timeline, plus the options a viewer may choose: language, audio mix, theme and layout. An engine draws every frame live. So a TSVG video:</p>
@@ -61,7 +63,7 @@
   <li>stays sharp at any zoom and any screen density;</li>
   <li>is one file for many variants (e.g. 2 layouts × 2 languages × 3 audio mixes × 2 themes = 24 videos);</li>
   <li>is cheap to produce (text in, no encoding) and cheap to change (edit a line, the video changes);</li>
-  <li>contains no HTML and no JavaScript. Engines can be native (web canvas, Flutter, Android, iOS) and still be safe;</li>
+  <li>contains no HTML and no JavaScript (only the optional web mode, §15, has a script, and players do not run it unless their page allows it). Engines can be native (web canvas, Flutter, Android, iOS) and still be safe;</li>
   <li>plays like a real video: timeline, chapters, ±10 s, speed, captions, scrub previews.</li>
 </ul>
 <p>The core rule: <b>a frame is a pure function of (time, options, layout)</b>. Every engine <span class="must">MUST</span> draw the same picture for the same inputs, within the tolerance of its rasteriser (§12).</p>
@@ -71,7 +73,7 @@
 <table>
 <tr><th>Extension</th><th>What</th><th>MIME</th></tr>
 <tr><td><code>.tsvg</code></td><td>The document: UTF-8 XML, root <code>&lt;tsvg&gt;</code>. Relative paths resolve against the file's location.</td><td><code>application/tsvg+xml</code></td></tr>
-<tr><td><code>.tsvgz</code></td><td>A package: a zip with <code>main.tsvg</code> at the root plus every file it references, at the same relative paths. Entries are stored (0) or deflated (8). Paths use <code>/</code> and <span class="must">MUST NOT</span> contain <code>..</code>.</td><td><code>application/tsvg+zip</code></td></tr>
+<tr><td><code>.tsvg.zip</code></td><td>A package: a zip with <code>main.tsvg</code> at the root plus every file it references, at the same relative paths. Entries are stored (0) or deflated (8). Paths use <code>/</code> and <span class="must">MUST NOT</span> contain <code>..</code>. The extension is <code>.tsvg.zip</code> so every OS treats it as a zip; packages made before 0.11 are named <code>.tsvgz</code> (same bytes). Readers <span class="must">MUST</span> tell a package from a document by its bytes (zip signature <code>PK\x03\x04</code>), not by its name.</td><td><code>application/zip</code> (or <code>application/tsvg+zip</code>)</td></tr>
 </table>
 <p><b>Preview page (0.3.3).</b> A package <span class="must">SHOULD</span> carry <code>index.html</code> at its root (<code>tsvg pack</code> writes it). It is a small page with the document inline that loads the web player from the CDN and plays the files beside it. Unzip the package, open <code>index.html</code> in any browser, and the video plays, from <code>file://</code> or any static host, with no TSVG player installed. Engines <span class="must">MUST</span> ignore it. <code>tsvg pack --html</code> also writes one self-contained <code>.html</code> (player + package inline) that plays offline.</p>
 <p>The pair mirrors <code>.svg</code> / <code>.svgz</code>. Engines <span class="must">SHOULD</span> detect a package by its zip magic bytes (<code>PK\3\4</code>), not by extension.</p>
@@ -150,14 +152,16 @@
 
 <h3 id="timeline">3.6 Timeline</h3>
 <pre>&lt;music src="pad" [start="0"] [loop="1"] [vol="0.8"] [bus="music"] [when="…"]/&gt;
-&lt;timeline&gt;
-  &lt;scene id="intro" dur="7" [start="…"] [chapter="@ch1"]&gt;
+&lt;timeline [in="fade 0.5"]&gt;
+  &lt;scene id="intro" dur="7|auto" [start="…"] [chapter="@ch1"] [in="push 0.6 left"] [min pad gap]&gt;
     &lt;say at="0.6" text="@vo1" [speak="@vo1_say"] [src.en="clip.m4a"] [voice="…"] [when]/&gt;
     &lt;sfx at="0.3" src="whoosh" [vol] [bus="sfx"]/&gt;
     …nodes…
   &lt;/scene&gt;
 &lt;/timeline&gt;</pre>
 <p>Scenes play in order. Each starts where the previous one ended, unless it gives <code>start</code>. Time is continuous seconds. There is no frame rate in the file; engines draw at the display rate. A scene with <code>chapter</code> adds a chapter mark at its start. At or after the end of the video, the last scene holds its final frame.</p>
+<p><b>Transitions (0.6).</b> <code>&lt;scene in="push 0.6 left io"&gt;</code>: kind, seconds (0.6), direction (left), ease (io), in any order after the kind. <code>&lt;timeline in="fade 0.5"&gt;</code> sets it for every scene; <code>in="none"</code> turns it off; the first scene has none. Kinds: <code>fade slide push wipe zoom iris blur</code>. A transition plays over the first seconds of its scene; underneath, the previous scene keeps running (T past its end). Timing does not change.</p>
+<p><b>Auto timing (0.5).</b> <code>dur="auto"</code>: the scene lasts as long as its narration in the chosen language: the end of its last <code>&lt;say&gt;</code> + <code>pad</code> (0.8), at least <code>min</code> (2; may be an expression). In such a scene a <code>&lt;say&gt;</code> without <code>at</code> follows the previous line + <code>gap</code> (0.3); the first starts at 0.4. A line's length is its baked clip's (<code>&lt;voice dur&gt;</code> for that language), else its <code>dur</code>, else an estimate (0.42 s a word). <code>dur</code>, <code>start</code> and a say's or sfx's <code>at</code> also take variants (<code>dur.gu="9"</code>). So the timeline belongs to an option set: engines lay it out per option set (reference: <code>TSVG.forOptions(doc, opts)</code>), and a player's duration, chapters and audio follow the chosen language. Inside a scene, <code>cue('id')</code> / <code>cueEnd('id')</code> are the scene time at which that line starts / ends (<code>cue(0)</code> = the scene's first line), so animations can follow the voice: <code>at="=cue('v2')"</code>.</p>
 
 <h2 id="values">4. Attribute values</h2>
 <table>
@@ -180,12 +184,16 @@
 <tr><td><code>line</code></td><td><code>x1 y1 x2 y2</code>, <code>draw</code> 0–1 (1). Stroke defaults to <code>fill</code> or <code>$fg</code>, width 4</td></tr>
 <tr><td><code>path</code></td><td><code>d</code> (SVG path data), <code>x y</code> offset, <code>draw</code> 0–1 (stroke reveal; fill only at 1)</td></tr>
 <tr><td><code>text</code></td><td><code>text x y size</code> (48) <code>weight</code> (400) <code>italic font</code> (family list) <code>align</code> left|center|right <code>maxw</code> (wrap width, 0 = none) <code>lh</code> (1.25) <code>reveal</code> 0–1. <code>y</code> is the vertical centre of the text block</td></tr>
+<tr><td></td><td><b>Rich text (0.6)</b>, when any of these is set: <code>rich="1"</code> markup <code>**bold**</code> <code>*italic*</code> <code>`code`</code> <code>==highlight==</code> (colour <code>hl</code>, default <code>$accent</code>) <code>[words]($accent)</code> or <code>[words](#e4572e)</code>, <code>\</code> escapes; <code>ls</code> letter spacing (layout units); <code>split="word|char|line"</code> + <code>stagger</code> (0.06 s): every unit runs the node's animations on its own clock (T0 + k·stagger, variables <code>u</code> <code>u_n</code>) and turns/scales about its own centre, while the node's own opacity/rot/scale/x/y stay at their attribute values; <code>path="M…"</code> lays one line along a path (relative to x,y; <code>offset</code> 0–1 slides it, <code>align</code> centres it), every letter turned with the path. <code>syntax="ts|js|py|go|dart|rust|java|kotlin|swift|c|sh|sql|json|yaml|html|css|diff"</code> (0.12; a file name such as <code>src/a.py</code> works too): the text is code, coloured per token (keywords, strings, comments, numbers, calls, types; diff: + green, − red) in a GitHub-like palette picked from the theme's <code>bg</code>, leading spaces kept. Engines <span class="must">MUST</span> give the same colours (reference: <code>TSVG.syntaxMarkup</code>, which turns the code into rich markup).</td></tr>
 <tr><td><code>image</code></td><td><code>src x y w h r ax ay fit</code> cover|contain|fill</td></tr>
-<tr><td><code>group</code></td><td><code>x y</code> + children</td></tr>
+<tr><td><code>video</code></td><td>(0.8) a clip drawn like an image: <code>src x y w h</code> (1280×720) <code>r ax ay fit</code>, plus <code>start</code> (0) <code>rate</code> (1) <code>loop</code> <code>vol</code> (0 = muted) <code>poster</code>. Clip time = start + (T − at)·rate, wrapped when <code>loop="1"</code> and the length is known (asset <code>dur</code> or <code>cliplen</code>), else held on the last frame. Assets with .mp4 .webm .mov .m4v are videos; <code>tsvg pack</code> adds a poster frame and the length. Players seek clips with the timeline, play them in sync at their own speed, and draw the poster until a frame is ready; exports seek every frame exactly. Flutter draws clips as overlays (shapes drawn after a clip in the same frame appear under it there).</td></tr>
+<tr><td><code>group</code></td><td><code>x y</code> + children (in a layout, a group without <code>w h</code> is as big as its children, 0.9); with a box <code>w h</code> and an anchor <code>ax ay</code> (0.7) it is placed by that anchor (icons and charts are centred this way)</td></tr>
 <tr><td><code>use</code></td><td><code>ref</code> symbol id, <code>x y</code></td></tr>
+<tr><td><code>row</code> <code>col</code> <code>grid</code></td><td>auto layout (0.5) + children: <code>x y</code>, <code>ax ay</code> anchor of the box (0), <code>gap pad</code> (0), <code>align</code> start|center|end|stretch (cross axis; in a grid: vertical in the cell), <code>justify</code> start|center|end|between|around (main axis; in a grid: start|center|end|stretch horizontally in the cell), <code>w h</code> fixed size (else from the content), <code>cols</code> (grid, 2), and a background card from <code>fill stroke sw r shadow</code></td></tr>
 </table>
+<p><b>Auto layout (0.5).</b> A <code>row</code> places its children left to right, a <code>col</code> top to bottom, a <code>grid</code> in <code>cols</code> columns of equal width (the widest item, or <code>w</code> shared out) and rows as tall as their tallest item. Each child has a box: rect/image <code>w×h</code> (its <code>ax ay</code> shifts its origin inside it), circle <code>2r</code>, ellipse <code>2rx×2ry</code>, text measured with its font (wrapped at <code>maxw</code>; <code>y</code> is the block's centre and <code>align</code> its anchor), a nested container its own size, group/use/path their <code>w h</code> attributes (0). The child is drawn translated to its place; its own <code>x y</code> still add (entrance animations). <code>repeat</code>ed children are items each. <code>when</code>/<code>only</code> false takes a child out of the flow; <code>at</code> keeps its place, so staggered entrances never move the others. <code>grow="1"</code> on a rect/image/group/container takes a share of the space left on the main axis; <code>align="stretch"</code> sizes them on the cross axis. Layout is computed every frame, so animated sizes reflow.</p>
 <p><b>Repeat (0.2).</b> Any node may carry <code>repeat="n"</code> (number or expression, at most 10 000) and <code>as="i"</code> (default <code>i</code>). The node is drawn n times; in its own attributes and its whole subtree the variable <code>i</code> is 0…n−1 and <code>i_n</code> is n. Repeats nest, e.g. a grid is a repeated group of repeated circles.</p>
-<p><b>Common to all:</b> <code>blur</code> (0.2; Gaussian blur radius in layout units; for a group, engines may blur each child or the group layer) <code>fill stroke sw</code> (stroke width, 0) <code>opacity</code> (multiplies down the tree) <code>rot</code> degrees <code>scale</code>, <code>sx sy</code> per-axis scale (0.2.2; multiply with <code>scale</code>; card flips) <code>dash="24 16"</code> (0.2.2; stroke dash pattern) (around the shape's centre; around x,y for group/use/path/text) <code>shadow clip mask blend</code>, plus timing: <code>at</code> (appears at, scene time), <code>dur</code> (visible for), <code>when</code> (expression; hidden when 0), <code>only="portrait gu"</code> (visible only if any tag is active).</p>
+<p><b>Common to all:</b> <code>blur</code> (0.2; Gaussian blur radius in layout units; for a group, engines may blur each child or the group layer) <code>fill stroke sw</code> (stroke width, 0) <code>cap</code> round|butt|square (0.7, round) <code>filter</code> (0.9: <code>grayscale(a) sepia(a) contrast(a) brightness(a) saturate(a) hue(deg) invert(a) blur(px) opacity(a)</code>, in order; colour grades for images, clips and whole groups) <code>skx sky</code> (0.9, skew in degrees) <code>opacity</code> (multiplies down the tree) <code>rot</code> degrees <code>scale</code>, <code>sx sy</code> per-axis scale (0.2.2; multiply with <code>scale</code>; card flips) <code>dash="24 16"</code> (0.2.2; stroke dash pattern) (around the shape's centre; around x,y for group/use/path/text) <code>shadow clip mask blend</code>, plus timing: <code>at</code> (appears at, scene time), <code>dur</code> (visible for), <code>when</code> (expression; hidden when 0), <code>only="portrait gu"</code> (visible only if any tag is active).</p>
 
 <h2 id="paint">6. Paint and effects</h2>
 <ul>
@@ -221,7 +229,7 @@ atom    := number | 'string' | "string" | name | $token | name '(' args ')' | '(
   <li>No assignment, loops, I/O or clocks. Evaluation always terminates and is deterministic.</li>
   <li><code>+</code> concatenates if either side is a string. <code>%</code> is floored modulo. Booleans are 1/0.</li>
   <li><b>Variables</b>: <code>t</code> video time, <code>T</code> scene time, <code>p</code> scene progress 0–1, <code>sdur</code> scene duration, <code>dur</code> video duration, <code>W H</code> layout size, <code>portrait</code> 1/0, <code>layout</code> id, every option id, <code>$token</code>s, <code>PI true false</code>.</li>
-  <li><b>Functions</b>: <code>sin cos tan abs sqrt min max floor ceil round pow exp log atan2 sign clamp(v,a,b) lerp(a,b,k) step(e,x) smooth(a,b,x) fract ease(k,'name') fmt(n,digits) str rgba(r,g,b,a) mix(colorA,colorB,k) data('id', i) count('id') rand(seed) noise(x) s('id')</code> (<code>s</code>, 0.2.2: a string from <code>&lt;strings&gt;</code> in the current language) (<code>rand</code> = fract(sin(seed·12.9898+78.233)·43758.5453); <code>noise</code> = smoothstep-interpolated <code>rand</code> between integers) (<code>data</code> wraps the index around the list), plus document <code>&lt;fn&gt;</code>s (arguments become variables).</li>
+  <li><b>Functions</b>: <code>sin cos tan abs sqrt min max floor ceil round pow exp log atan2 sign clamp(v,a,b) lerp(a,b,k) step(e,x) smooth(a,b,x) fract ease(k,'name') fmt(n,digits) str rgba(r,g,b,a) mix(colorA,colorB,k) data('id', i) count('id') rand(seed) noise(x) s('id') num('0.1 0.2', i) fitw(a,bw,bh) fith(a,bw,bh) aspect('img') cue('say') cueEnd('say') nth('a | b', i) commas(n, d) since(t, 'id') idx(t, 'id') pulse(t, 'id', decay)</code> (0.9 time lists such as a beat grid: seconds since the last time ≤ t, how many times ≤ t, and a 1→0 exponential pulse on each) (0.7: <code>nth</code> the i-th item of a <code>|</code>- or comma-separated list, <code>$tokens</code> resolved, numbers as numbers; <code>commas</code> 12840 → 12,840) (0.4/0.5: <code>num</code> the i-th number of a list; <code>fitw/fith</code> the size of a picture of aspect <code>a</code> fitted inside bw×bh; <code>aspect</code> width/height of a loaded image, 1.6 until known; <code>cue</code> §3.6) (<code>s</code>, 0.2.2: a string from <code>&lt;strings&gt;</code> in the current language) (<code>rand</code> = fract(sin(seed·12.9898+78.233)·43758.5453); <code>noise</code> = smoothstep-interpolated <code>rand</code> between integers) (<code>data</code> wraps the index around the list), plus document <code>&lt;fn&gt;</code>s (arguments become variables).</li>
   <li>An unknown variable, token, string or function is an error. Validators report it (§13).</li>
 </ul>
 
@@ -229,10 +237,13 @@ atom    := number | 'string' | "string" | name | $token | name '(' args ')' | '(
 <ul>
   <li><b>Buses.</b> Every sound plays on a bus: <code>&lt;say&gt;</code> → <code>voice</code>, <code>&lt;music&gt;</code> → <code>music</code>, <code>&lt;sfx&gt;</code> → <code>sfx</code> (or its <code>bus</code>). The current <code>&lt;mix&gt;</code> sets each bus's gain. A missing bus gets gain 1.</li>
   <li><b>Say lines.</b> A <code>&lt;say&gt;</code> is one narration line. Its key is its <code>id</code>, else the string id of its <code>text</code>. <code>text</code> is also the caption. <code>speak</code> (optional) is the pronunciation text sent to TTS.</li>
-  <li><b>Clip lookup</b> for language <i>L</i>: <code>src.<i>L</i></code> on the say, else the <code>&lt;voice say="key" lang="L"&gt;</code> entry, else none. With no clip, a player <span class="must">MAY</span> use on-device TTS; it <span class="must">MUST</span> still show captions.</li>
+  <li><b>Clip lookup</b> for language <i>L</i>: <code>src.<i>L</i></code> on the say, else the <code>&lt;voice say="key" lang="L"&gt;</code> entry, else none. With no clip, a player <span class="must">MAY</span> use on-device TTS or generate clips itself (the reference player: tiny-voca or Kokoro in the browser, hashed as <code>tsvg bake</code> hashes them: first 10 hex of SHA-1 of <code>engine|voice|speak</code>); it <span class="must">MUST</span> still show captions. Engines for <code>tts</code>: <code>kokoro:&lt;voice&gt;</code>, <code>sarvam:&lt;speaker&gt;</code>, <code>voca:&lt;voice&gt;</code> (tiny-voca, default <code>M2</code>). A package <span class="must">MAY</span> carry tiny-voca's files under <code>voice/tiny-voca/</code> (<code>tsvg pack --embed-voice</code>); players that run it <span class="must">SHOULD</span> use those instead of downloading.</li>
   <li><b>Voices table</b> (written by <code>tsvg bake</code>): <code>&lt;voice say lang src dur hash engine/&gt;</code>. <code>hash</code> = sha1(engine|voice|text), so only changed lines are re-recorded.</li>
   <li><b>Caption timing</b>: from the say's start for the clip's duration (or <code>dur</code>, or 0.42 s per word, minimum 1.5 s).</li>
 </ul>
+
+<h3 id="beats">9.1 Beat grids and ducking (0.9)</h3>
+<p><code>&lt;music src="beat" loop="1" beats="beats"/&gt;</code>: <code>tsvg bake</code> (and <code>make</code>) detects the music's beats (onsets snapped to the dominant period), repeats them over the video when the music loops, and writes <code>&lt;data id="beats" from="…" v="0.18, 0.68, …"/&gt;</code> into the document; until then the list is empty. Use it with <code>pulse(t, 'beats', 0.2)</code>, <code>idx(t, 'beats')</code> or <code>&lt;fx:beat&gt;</code>. <code>&lt;mix … duck="0.3"/&gt;</code>: while a line is spoken the music bus drops to duck× its level, with 0.25 s ramps (<code>TSVG.duckAt</code>); players and exports apply it.</p>
 
 <h2 id="render">10. Rendering model</h2>
 <ol>
@@ -250,24 +261,94 @@ atom    := number | 'string' | "string" | name | $token | name '(' args ')' | '(
 <h2 id="conf">12. Conformance</h2>
 <p><code>tests/cases.json</code> lists (file, t, options, layout, width). <code>tests/golden/*.png</code> are the reference frames from the web engine in Chrome. Engines render the same cases and compare per pixel (max channel difference &gt; 40/255 counts as off). The web engine must match its goldens exactly (0.3 % allowed). Other engines report their ratio; differences come mainly from font rasterisation and anti-aliasing.</p>
 
-<h2 id="tools">13. Tools</h2>
+<h2 id="libs">13. Libraries and components</h2>
+<p>A <b>library</b> (<code>.tsvgl</code>) packages reusable parts: <b>components</b> (tags with props), styles (themes, fonts, gradients, symbols, <code>&lt;fn&gt;</code>s, music, backdrop) and document defaults (layouts, options, mixes). A document imports it and writes only content, so the same props always give the same video, with a fraction of the markup.</p>
+<pre>&lt;tsvg version="0.3" title="ORCH-78"&gt;
+  &lt;import src="tsvg:report" as="r" key="ORCH-78"/&gt;          &lt;!-- params: key flows into the library --&gt;
+  &lt;timeline&gt;
+    &lt;r:title title="Libraries are live" say="Here is what changed."/&gt;
+    &lt;r:list title="What changed" items="Imports | Components :: tags with props" say="Two things changed."/&gt;
+  &lt;/timeline&gt;
+&lt;/tsvg&gt;</pre>
+<h3 id="import">13.1 Import</h3>
+<p><code>&lt;import src as …params/&gt;</code> is a direct child of <code>&lt;tsvg&gt;</code> (or of a library). <code>src</code> is <code>tsvg:&lt;name&gt;</code> (the built-in libraries of this engine release, served from <code>jsr.io/@panth977/tsvg/&lt;version&gt;/libs/</code>), <code>jsr:@scope/pkg@1.2.3/path.tsvgl</code>, a URL, or a path relative to the importing file. <code>as</code> is the prefix of its components (<code>&lt;r:title/&gt;</code>); other attributes set the library's <code>params</code>.</p>
+<h3 id="libfile">13.2 Library file</h3>
+<pre>&lt;tsvglib name="report" version="1.0.0" params="key=''" font="Inter" doc="…"&gt;
+  &lt;import src="../base/base.tsvgl" as="b" key="%{key}"/&gt;
+  &lt;layouts&gt;…  &lt;options&gt;…  &lt;mixes&gt;…  &lt;themes&gt;…  &lt;strings&gt;…  &lt;defs&gt;…  &lt;assets&gt;…  &lt;music/&gt;  &lt;backdrop&gt;…  &lt;overlay&gt;…
+  &lt;component id="title" props="title, sub='', say='', dur=7" doc="Opening scene"&gt; … &lt;/component&gt;
+&lt;/tsvglib&gt;</pre>
+<ul>
+  <li><b>Merging.</b> The document comes first, then its imports in order, then theirs. Layouts: the document's replace the library's. Options, mixes: merged by id (the first wins, so a document can redefine <code>lang</code> with more languages). Themes: merged by id, token by token (<code>&lt;theme id="dark" accent="#e4572e"/&gt;</code> changes one token). Music, backdrop, overlay: the library's only when the document has none. Fonts and assets nothing uses are dropped; <code>&lt;font only="gu"&gt;</code> ships only when a <code>gu</code> choice exists.</li>
+  <li><b>Names.</b> A library's ids (defs, fns, data, strings, assets) become <code>name__id</code>, so they never clash. Inside the library they keep their short names; anywhere, <code>alias:id</code> points into an import: <code>ref="b:tick"</code>, <code>fill="url(#b:ink)"</code>, <code>text="@b:hello"</code>, <code>src="b:pad"</code>, <code>s('b:x')</code>, <code>data('b:x', i)</code>, and a library's functions inside expressions: <code>=b:wave(t)</code>.</li>
+  <li><b>Files.</b> Paths are relative to the library file. Packages carry them under <code>lib/</code>.</li>
+</ul>
+<h3 id="components">13.3 Components</h3>
+<p><code>props="a, b=default, c?"</code>: <code>a</code> is required, <code>b</code> has a default, <code>c</code> defaults to empty (or <code>&lt;prop name doc default/&gt;</code> children). A use is <code>&lt;alias:id prop="…"/&gt;</code>; components declared in the document's own <code>&lt;defs&gt;</code> are used by their bare id. The body is a template, expanded statically before parsing:</p>
+<table>
+<tr><td><code>%{p}</code></td><td>the prop's value (in any attribute or text). <code>%{a|b}</code>: <code>a</code>, or <code>b</code> when <code>a</code> is empty. <code>%{p#}</code>: a short stable hash of the value (e.g. <code>&lt;say id="%{say#}"&gt;</code>). <code>%{_uid}</code>: a stable id for this use.</td></tr>
+<tr><td>variants</td><td><code>title.gu="…"</code> on the use adds <code>.gu</code> variants to every attribute that uses <code>%{title}</code>.</td></tr>
+<tr><td><code>&lt;if test="%{p}"&gt;…&lt;else&gt;…&lt;/else&gt;&lt;/if&gt;</code></td><td>kept when the value is not empty, <code>0</code>, <code>false</code>, <code>no</code> or <code>none</code>; <code>test="%{kind} == step"</code> compares text; <code>not="…"</code> inverts.</td></tr>
+<tr><td><code>&lt;each items="%{items}" as="it" sep="|"&gt;</code></td><td>once per item (empty items skipped): <code>%{it}</code>, <code>%{it_i}</code> (0-based), <code>%{it_1}</code>, <code>%{it_n}</code>, <code>%{it_last}</code>; an item <code>title :: detail</code> gives <code>%{it.0}</code>, <code>%{it.1}</code> (or names with <code>fields="title,detail"</code>). <code>n="3"</code> counts instead; <code>sep="lines"</code> splits on new lines or ‖, <code>keep="1"</code> keeps blank items.</td></tr>
+<tr><td><code>%{dict[p]}</code></td><td>(0.7) the entry of <code>&lt;dict id="dict"&gt;&lt;e k="…" v="…"/&gt;…&lt;/dict&gt;</code> (in the library, or the document) whose key is p's value; an unknown key is an error with "did you mean". <code>%{p:sum}</code> adds up p's numbers, <code>%{p:count}</code> counts its <code>|</code> items. (0.12) <code>%{p:first}</code> its first non-space character, <code>%{p:rest}</code> all after its first word, <code>%{p:lo}</code> / <code>%{p:hi}</code> its first / last whole number (<code>'M src/a.ts'</code> → M / src/a.ts; <code>'3-5'</code> → 3 / 5; <code>'1&gt;2'</code> → 1 / 2). In <code>&lt;each&gt;</code> also <code>%{it_prev}</code>, <code>%{it_next}</code> and <code>%{it_acc}</code> (sum of the items before). Defaults may hold commas inside quotes: <code>colors='$a, $b'</code>.</td></tr>
+<tr><td><code>&lt;slot/&gt;</code></td><td>the use's children; <code>&lt;slot name="x"/&gt;</code> takes the children marked <code>slot="x"</code>.</td></tr>
+</table>
+<p>A component may expand to scenes (used in <code>&lt;timeline&gt;</code>), to nodes (in a scene or group) or to other components. Errors name the use's line: unknown component or prop (with "did you mean"), missing prop, unknown param.</p>
+<h3 id="flatten">13.4 Flattening</h3>
+<p><code>TSVG.flatten(xml, libs)</code> turns a document with imports into plain TSVG; <code>TSVG.loadLibs(xml, {fetchText, base})</code> loads what it imports. Packages (<code>tsvg pack</code>, <code>tsvg make</code>) store the flattened document as <code>main.tsvg</code>, the original as <code>source.tsvg</code> and the library files under <code>lib/</code>, so every player plays them, offline. Players that load a <code>.tsvg</code> with imports flatten it themselves. <code>tsvg lib</code> lists the built-in libraries; <code>tsvg lib report</code> prints each component with its props.</p>
+<p>Built-in: <code>tsvg:base</code> (shared look), <code>tsvg:report</code> (title, list, shot, stat, compare, code), <code>tsvg:explainer</code> (title, point, chapter, steps, stat, quote, picture, versus, outro), <code>tsvg:charts</code> (bars, hbars, line, pie, ring, counter, spark: one tag with a list of numbers), <code>tsvg:fx</code> (grain, vignette, scanlines, leak, flash overlays; grade, glow, shake, beat wrappers), <code>tsvg:icons</code> (2,104 Lucide icons, ISC: <code>&lt;i:icon name="rocket" size color drawin/&gt;</code>; <code>tsvg icons rock</code> finds names).</p>
+
+<h2 id="tools">14. Tools</h2>
 <pre>tsvg new      report            # start from the report template (or --style &lt;id&gt;; tsvg styles lists them)
 tsvg check    report.tsvg       # compiler: lint (unknown tags/attributes/variants, strings, tokens, refs, expressions) + off-frame/overlap text
 tsvg preview  report.tsvg       # contact sheet per layout: every scene + its narration line
 tsvg make     report.tsvg       # check → bake → check → preview → pack, in one step
+tsvg lib      [report]          # built-in libraries; with a name: its components and props
+tsvg icons    money             # icon names in tsvg:icons (by name or tag)
+tsvg captions demo.tsvg --lang gu [--srt] -o gu.vtt   # the narration as WebVTT / SRT
+tsvg watch    demo.tsvg         # live preview: reloads on every save, keeps the position, shows errors
+tsvg edit     demo.tsvg         # visual editor: click to select, drag, edit attributes / props / strings, save
 tsvg validate demo.tsvg          # parse, references, translations, voice overlaps, dry run of every variant
-tsvg info     demo.tsvgz
+tsvg info     demo.tsvg.zip
 tsvg bake     demo.tsvg          # record every &lt;say&gt; per language (Kokoro, Sarvam), write &lt;voices&gt;
-tsvg pack     demo.tsvg -o demo.tsvgz
+tsvg pack     demo.tsvg -o demo.tsvg.zip   # flattened, + captions/&lt;lang&gt;.vtt, fonts subset to the characters used, big pictures as WebP (--full: as they are)
 tsvg render   demo.tsvg -t 12 --lang gu --layout portrait -o frame.png
 tsvg export   demo.tsvg --lang gu --mix speech --layout portrait --captions -o demo.mp4
 tsvg test     [--update]         # golden frames + zip round trip</pre>
 
-<h2 id="future">14. Not in 0.1</h2>
+<h2 id="web">15. Web mode (0.15, optional)</h2>
+<p>A document with <code>mode="web"</code> on its root may carry JavaScript. Everything else in this specification describes plain TSVG, which has none. Guide with examples: <code>docs/web-mode.md</code>.</p>
+<pre>&lt;tsvg version="0.15" mode="web"&gt;
+  &lt;modules&gt;&lt;module name="gsap" src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/+esm"/&gt;&lt;/modules&gt;
+  &lt;timeline&gt; … &lt;rect id="box" …/&gt; &lt;canvas id="stage" w="=W" h="=H"/&gt; … &lt;/timeline&gt;
+  &lt;script&gt;&lt;![CDATA[
+    const tl = modules.gsap.gsap.timeline({ paused: true }).to(shape('box'), { x: 1500, duration: 2 });
+    return { seek(t) { tl.seek(t); }, sound(ac) { … }, dispose() { … } };
+  ]]&gt;&lt;/script&gt;
+&lt;/tsvg&gt;</pre>
+<h3 id="web-safety">15.1 Permission</h3>
 <ul>
-  <li>Scene duration per language (e.g. <code>dur.gu</code>); for now, size scenes for the longest language.</li>
-  <li>Colour-matrix filters, text on a path, symbol parameters, embedded raster video clips.</li>
-  <li>Interactivity (choices, branches). TSVG is a video, not an app.</li>
+  <li>Web mode is <b>optional</b> for engines, and off by default. A player <span class="must">MUST NOT</span> load a module or run a script unless the page or app that embeds it has allowed that for this player. Pages that open documents from other people <span class="must">MUST NOT</span> allow it.</li>
+  <li>A player that cannot or may not run it <span class="must">MUST</span> say that the video needs web mode, and <span class="must">MUST NOT</span> play the rest of the document as if it were complete.</li>
+</ul>
+<h3 id="web-elements">15.2 Elements</h3>
+<table>
+<tr><th>Element</th><th>Meaning</th></tr>
+<tr><td><code>&lt;modules&gt;</code> <code>&lt;module name src/&gt;</code></td><td>ES modules, loaded before the first frame. <code>src</code> is a URL or a path next to the document. Authors <span class="must">SHOULD</span> write exact versions.</td></tr>
+<tr><td><code>&lt;script&gt;</code></td><td>At most one, a child of the root. The body of a function; it may use <code>await</code>.</td></tr>
+<tr><td><code>&lt;canvas id x y w h r ax ay&gt;</code></td><td>A node that shows what the script drew on <code>shape(id).canvas</code>, placed like an <code>image</code>. One pixel per layout unit.</td></tr>
+</table>
+<h3 id="web-script">15.3 The script</h3>
+<p>It runs once for each set of options and layout, and again when they change. It gets <code>modules</code>, <code>shape(id)</code>, <code>scene(id)</code>, <code>file(id)</code>, <code>W H layout options theme duration</code> and <code>random([n])</code>. No frame is drawn before it has finished. It returns an object with:</p>
+<ul>
+  <li><code>seek(t)</code>: show the time <code>t</code> in seconds. The engine calls it before <b>every</b> frame it draws, in any order of times. The result <span class="must">MUST</span> depend on <code>t</code> alone, so §1's core rule still holds. A value set on a <code>shape(id)</code> replaces the attribute, with its variants and animations, until it is set to <code>null</code>.</li>
+  <li><code>sound(ac)</code> (optional): make the sound for the whole video. <code>ac</code> is an <code>OfflineAudioContext</code> as long as the video, so its time is video time. The engine calls it at most once per run and plays the result as one clip from 0 on the bus <code>script</code> (§9), under its own clock. An export mixes in the same result.</li>
+  <li><code>dispose()</code> (optional): called before the script runs again.</li>
+</ul>
+
+<h2 id="future">16. Not yet</h2>
+<ul>
+    <li>Interactivity (choices, branches). TSVG is a video, not an app.</li>
 </ul>
 </main>
 </div>

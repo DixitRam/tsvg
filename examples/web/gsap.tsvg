@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Web mode: a TSVG document that moves its shapes with GSAP (gsap.com, loaded from a CDN, so it needs internet).
+     Look:    tsvg watch examples/web/gsap.tsvg
+     Check:   tsvg check examples/web/gsap.tsvg
+     Video:   tsvg export examples/web/gsap.tsvg -o gsap.mp4
+     In a page:  new TSVGPlayer(el, { web: true })
+     TSVG keeps the time. The script builds paused timelines once, and seek(t) moves them to the time of each frame. -->
+<tsvg version="0.15" mode="web" title="TSVG + GSAP">
+  <modules>
+    <module name="gsap" src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/+esm"/>
+  </modules>
+  <layouts>
+    <layout id="landscape" w="1920" h="1080"/>
+    <layout id="portrait" w="1080" h="1920"/>
+  </layouts>
+  <options>
+    <option id="theme" label="Theme" default="dark"><choice id="dark" label="Dark"/><choice id="light" label="Light"/></option>
+  </options>
+  <themes>
+    <theme id="dark" bg="#10131a" fg="#f4f6fb" muted="#8b93a7" line="#2a3040" accent="#f5a623" accent2="#4fc3f7" good="#7ed957"/>
+    <theme id="light" bg="#f6f3ec" fg="#1c2130" muted="#6b7285" line="#d9d3c5" accent="#e07b00" accent2="#0b84c4" good="#3b9a2d"/>
+  </themes>
+  <timeline>
+
+    <!-- 1 · letters are plain shapes made by TSVG; GSAP drops them in one after another -->
+    <scene id="title" dur="3.5" chapter="Title">
+      <group id="word" x="=W/2" y="=H/2 - 40">
+        <text id="L0" x="-330" text="T" size="260" weight="800" align="center"/>
+        <text id="L1" x="-110" text="S" size="260" weight="800" align="center"/>
+        <text id="L2" x="110"  text="V" size="260" weight="800" align="center"/>
+        <text id="L3" x="330"  text="G" size="260" weight="800" align="center"/>
+      </group>
+      <rect id="rule" x="=W/2" y="=H/2 + 130" ax="0.5" w="0" h="10" r="5" fill="$accent"/>
+      <text id="sub" x="=W/2" y="=H/2 + 210" text="moved by GSAP" size="54" fill="$muted" align="center"/>
+    </scene>
+
+    <!-- 2 · the same move with four different eases -->
+    <scene id="eases" dur="4.5" chapter="Eases">
+      <text x="=W/2" y="=portrait ? 420 : 150" text="Same move, four eases" size="64" weight="700" align="center"/>
+      <group repeat="4" as="k" y="=(portrait ? 640 : 330) + k * 180">
+        <line x1="120" y1="0" x2="=W * 0.72" y2="0" stroke="$line" sw="4"/>
+        <text x="120" y="-62" size="32" fill="$muted" text="=nth('power2.inOut | back.out | bounce.out | elastic.out', k)"/>
+      </group>
+      <circle id="b0" x="160" y="=(portrait ? 640 : 330)" r="40" fill="$fg"/>
+      <circle id="b1" x="160" y="=(portrait ? 640 : 330) + 180" r="40" fill="$accent2"/>
+      <circle id="b2" x="160" y="=(portrait ? 640 : 330) + 360" r="40" fill="$good"/>
+      <circle id="b3" x="160" y="=(portrait ? 640 : 330) + 540" r="40" fill="$accent"/>
+    </scene>
+
+    <!-- 3 · one box: spin, change shape and colour; and a number that counts up -->
+    <scene id="finish" dur="4" chapter="Finish" in="fade 0.4">
+      <rect id="box" x="=W/2" y="=H/2 - 90" ax="0.5" ay="0.5" w="160" h="160" r="24" fill="$accent"/>
+      <text id="count" x="=W/2" y="=H/2 + 230" text="0%" size="120" weight="800" align="center"/>
+    </scene>
+  </timeline>
+
+  <script><![CDATA[
+    const { gsap } = modules.gsap;
+    const at = (id) => scene(id).start;                      // scene times come from TSVG
+    const tl = gsap.timeline({ paused: true });              // paused: only seek(t) moves it
+
+    // 1 · title
+    const letters = [0, 1, 2, 3].map((i) => shape('L' + i));
+    tl.from(letters, { y: -900, rot: -40, duration: 1.4, ease: 'bounce.out', stagger: 0.12 }, at('title') + 0.1);
+    tl.to(shape('rule'), { w: 820, duration: 0.8, ease: 'expo.out' }, at('title') + 1.6);
+    tl.from(shape('sub'), { opacity: 0, y: '+=60', duration: 0.6, ease: 'power2.out' }, at('title') + 1.8);
+    tl.to(shape('word'), { scale: 1.06, duration: 0.25, ease: 'sine.inOut', yoyo: true, repeat: 1 }, at('title') + 2.6);
+
+    // 2 · eases
+    ['power2.inOut', 'back.out(2.5)', 'bounce.out', 'elastic.out(1, 0.35)'].forEach((ease, i) => {
+      tl.to(shape('b' + i), { x: W * 0.72, duration: 1.8, ease, repeat: 1, yoyo: true, repeatDelay: 0.3 }, at('eases') + 0.3);
+    });
+
+    // 3 · finish
+    const box = shape('box'), count = shape('count'), n = { v: 0 };
+    tl.from(box, { scale: 0, duration: 0.7, ease: 'back.out(2)' }, at('finish') + 0.2);
+    tl.to(box, { rot: 360, w: 520, r: 80, fill: theme.accent2, duration: 1.6, ease: 'elastic.out(1, 0.5)' }, at('finish') + 1);
+    tl.to(n, { v: 100, duration: 2, ease: 'power1.inOut' }, at('finish') + 0.8);
+
+    return {
+      seek(t) {
+        tl.seek(t);
+        count.text = Math.round(n.v) + '%';
+      },
+    };
+  ]]></script>
+</tsvg>
