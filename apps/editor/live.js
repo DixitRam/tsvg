@@ -116,7 +116,7 @@
   }
   function render(player, ctx) {
     const L = player.layout(); player.thumbing = true; // never seek real <video> elements from a probe
-    try { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, L.w, L.h); ctx.clip(); ctx.__tsvgNode = null; TSVG.renderFrame(ctx, player.doc, player.t, player.opts, L, player.images); }
+    try { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, L.w, L.h); ctx.clip(); ctx.__tsvgNode = null; TSVG.renderFrame(ctx, player.doc, player.t, player.opts, L, player.images, player.web); }
     catch (e) { /* the player shows render errors */ } finally { player.thumbing = false; ctx.restore(); }
   }
   let probe = null;

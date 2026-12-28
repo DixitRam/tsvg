@@ -119,15 +119,19 @@
   .menu-bg{position:absolute;inset:0;display:none;pointer-events:auto}
   .menu-open .menu-bg{display:block}
   .narrow.menu-open .menu-bg{background:#0006}
+  .notice{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;font-size:15px;line-height:1.5;white-space:pre-line;color:#ddd}
+  .blocked .notice{display:flex} .blocked .ctl,.blocked .cc{display:none}
   .err{position:absolute;left:12px;top:12px;right:12px;color:#ff6b6b;font:13px ui-monospace,monospace;pointer-events:none}`;
 
   const MAX_DENSITY = 1.5; // canvas pixels per layout unit (before zoom), see draw()
   class Player {
     // files: { path → URL } (e.g. blob URLs from a .tsvg.zip); base: URL the relative paths resolve against;
     // controls: false draws frames only (posters, thumbnails)
-    constructor(host, { files = {}, base, onOptions, controls = true } = {}) {
+    // web: true lets mode="web" documents run their JavaScript (needs web/tsvg-web.js). A script can do whatever this page
+    // can, so allow it only for documents you trust, never on a page that opens other people's files. Off by default.
+    constructor(host, { files = {}, base, onOptions, controls = true, web = false } = {}) {
       if (!document.getElementById('tsvgp-css')) { const st = document.createElement('style'); st.id = 'tsvgp-css'; st.textContent = HOST_CSS; document.head.appendChild(st); }
-      this.host = host; this.files = files; this.base = base || (typeof location !== 'undefined' ? location.href : ''); this.onOptions = onOptions;
+      this.host = host; this.allowWeb = web === true; this.web = null; this.blocked = ''; this.files = files; this.base = base || (typeof location !== 'undefined' ? location.href : ''); this.onOptions = onOptions;
       this.t = 0; this.rate = 1; this.playing = false; this.cc = true; this.layoutPref = 'auto'; this.volume = 1; this.muted = false; this.controls = controls;
       this.zoom = 1; this.panX = 0; this.panY = 0; this.images = {}; this.loadedFonts = new Set(); this.lines = [];
       this.el = document.createElement('div'); this.el.className = 'tsvgp'; this.el.tabIndex = 0;
@@ -162,6 +166,7 @@
         <div class="zoomtag" title="Reset zoom"></div>
         <div class="menu" role="menu"></div>
         <div class="toast" role="status"></div>
+        <div class="notice" role="status"></div>
         <div class="err"></div>
       </div>`;
       host.appendChild(this.el);
@@ -189,7 +194,17 @@
         for (const [p, u] of Object.entries(f.files)) if (!this.files[p]) this.files[p] = reg[u] && reg[u].b64 ? blobOf(reg[u]) : u;
         xml = f.xml;
       }
-      const doc = TSVG.parse(xml); this.xml = xml; // the flattened document (saveWithVoice writes it back)
+      const doc = TSVG.parse(xml);
+      // web mode: libraries load before the first frame; without permission the player says so instead of drawing half a video
+      let web = null;
+      if (doc.web && !this.allowWeb) this.block('This video needs web mode.\nIt contains JavaScript, and this page does not allow that.');
+      else if (doc.web) {
+        try { if (!root.TSVGWeb) throw new Error('web mode needs web/tsvg-web.js on this page'); web = await root.TSVGWeb.load(doc, { url: (p) => this.url(p) }); }
+        catch (e) { if (!this.doc) this.block('This video could not start.\n' + e.message); throw e; } // a reload that fails keeps the last good video
+        this.block('');
+      } else this.block('');
+      if (this.web) this.web.dispose(); this.web = web;
+      this.xml = xml; // the flattened document (saveWithVoice writes it back)
       this.doc = doc; this.opts = Object.assign(TSVG.defaults(doc), this.keepOpts(doc));
       for (const [id, a] of Object.entries(doc.assets)) {
         if (a.type === 'video') { // a <video> clip: an element the frame drives (seek when paused, play in sync when playing)
@@ -210,6 +225,8 @@
       if (this.playing) this.ensureAudio().then(() => this.syncAudio(true));
       return doc;
     }
+    // show a message in place of the video ('' = show the video)
+    block(msg) { this.blocked = msg; this.q('.notice').textContent = msg; this.p.classList.toggle('blocked', !!msg); if (msg && this.playing) this.pause(); }
     // one <video> element per clip node (two nodes may show the same file at different times)
     makeVideo(path) {
       const pl = this; const pool = new Map();
@@ -447,6 +464,7 @@
 
     // ── transport ──
     async play() {
+      if (this.blocked) return;
       if (this.controls && !this._asked && this.lines.some((l) => !l.clip)) { this._asked = true; return this.voicePrompt(); }
       if (this.t >= this.tl.duration - 0.05) this.t = 0;
       this.playing = true; this.p.classList.add('playing'); await this.ensureAudio();
@@ -485,12 +503,13 @@
       const dpr = Math.max(1, Math.min(root.devicePixelRatio || 1, (MAX_DENSITY * Math.max(1, this.zoom)) / fitK));
       if (this.canvas.width !== Math.round(W * dpr) || this.canvas.height !== Math.round(H * dpr)) { this.canvas.width = Math.round(W * dpr); this.canvas.height = Math.round(H * dpr); }
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      if (this.blocked) return;
       const s = Math.min(W / L.w, H / L.h) * dpr * this.zoom;
       const ox = (W * dpr - L.w * s) / 2 + this.panX * dpr, oy = (H * dpr - L.h * s) / 2 + this.panY * dpr;
       ctx.setTransform(s, 0, 0, s, ox, oy);
       ctx.save(); ctx.beginPath(); ctx.rect(0, 0, L.w, L.h); ctx.clip();
       this.drawId = (this.drawId || 0) + 1;
-      try { const fr = TSVG.renderFrame(ctx, this.doc, this.t, this.opts, L, this.images); this.shown = fr && fr.texts ? fr.texts.join('').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') : ''; this.err = null; } catch (e) { this.err = e; console.error(e); }
+      try { const fr = TSVG.renderFrame(ctx, this.doc, this.t, this.opts, L, this.images, this.web); this.shown = fr && fr.texts ? fr.texts.join('').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') : ''; this.err = null; } catch (e) { this.err = e; console.error(e); }
       for (const v of this.videos || []) if (v.used !== this.drawId && !v.el.paused) v.el.pause(); // clips off screen stop
       ctx.restore();
       this.q('.err').textContent = this.err ? 'render error: ' + this.err.message : '';
@@ -505,7 +524,7 @@
       const c = this.q('.tip canvas'); const L = this.layout(); const w = L.w > L.h ? 176 : 96; const h = Math.round((w * L.h) / L.w);
       c.width = w * 2; c.height = h * 2; c.style.width = w + 'px'; c.style.height = h + 'px';
       const ctx = c.getContext('2d'); ctx.setTransform((w * 2) / L.w, 0, 0, (w * 2) / L.w, 0, 0);
-      this.thumbing = true; try { TSVG.renderFrame(ctx, this.doc, t, this.opts, L, this.images); } catch (e) {} this.thumbing = false;
+      this.thumbing = true; try { TSVG.renderFrame(ctx, this.doc, t, this.opts, L, this.images, this.web); } catch (e) {} this.thumbing = false;
     }
 
     ui() {

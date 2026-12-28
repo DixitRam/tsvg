@@ -56,6 +56,7 @@
 </main>
 <script src="../../web/tsvg-core.js"></script>
 <script src="../../web/tsvg-zip.js"></script>
+<script src="../../web/tsvg-web.js"></script>
 <script src="../../web/tsvg-player.js"></script>
 <script src="live.js"></script>
 <script>
@@ -65,7 +66,10 @@ const docUrl = new URL(TSVGLive.params.get('doc') || '../../examples/demo/demo.t
 const fileName = decodeURIComponent(docUrl.split('/').pop());
 $('name').textContent = fileName; document.title = fileName + ' · tsvg watch';
 const frame = $('frame'), box = $('box');
-const player = new TSVGPlayer(frame, { base: docUrl });
+// web mode (JavaScript) only for the file `tsvg watch` serves from this computer: this page also exists on the public
+// site, where ?doc= can name anyone's file
+const du = new URL(docUrl), web = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && du.origin === location.origin && du.pathname.startsWith('/doc/');
+const player = new TSVGPlayer(frame, { base: docUrl, web });
 let layoutPref = 'auto', files = null, lastSrc = null, building = false, again = false;
 
 function fit() { // the frame keeps the layout's aspect inside the stage

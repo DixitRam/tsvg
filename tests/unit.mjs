@@ -123,4 +123,50 @@ for (const f of ['examples/libs/report.tsvg', 'examples/libs/explainer.tsvg', 't
   const x = readFileSync(ROOT + f, 'utf8'); const oo = Object.assign({}, o, { base: pathToFileURL(ROOT + f).href });
   const libs = await T.loadLibs(x, oo); const v = T.validate(x, Object.assign({ libs }, oo)); ok(v.ok, f + ': ' + v.errors[0]);
 }
+// web mode: <libs> + <script> run by web/tsvg-web.js, only when renderFrame is given the running script
+{
+  const W = require('../web/tsvg-web.js');
+  const lib = 'data:text/javascript,' + encodeURIComponent('export const twice = (n) => n * 2;');
+  const x = (code, o = {}) => `<tsvg ${o.root ?? 'mode="web"'}>
+    <libs><lib name="m" src="${o.src || lib}"/></libs><layouts><layout id="l" w="1920" h="1080"/><layout id="p" w="1080" h="1920"/></layouts>
+    <themes><theme id="dark" fg="#fff" hot="#f00"/></themes><timeline><scene id="a" dur="2"/><scene id="b" dur="3">
+      <rect id="box" x="=W/2" y="40" fill="$hot"/><text id="n" text="0"/>${o.more || ''}</scene></timeline>
+<script><![CDATA[
+${code}
+]]></script></tsvg>`;
+  // draw one frame on a fake canvas: the texts and fill colours it used
+  const draw = (d, web, t) => { const fills = []; const ctx = new Proxy({ canvas: null, globalAlpha: 1, measureText: () => ({ width: 10 }) }, { get: (c, k) => (k in c ? c[k] : () => {}), set: (c, k, v) => { if (k === 'fillStyle') fills.push(v); c[k] = v; return true; }, has: (c, k) => k in c }); return { texts: T.renderFrame(ctx, d, t, T.defaults(d), d.layouts[0], {}, web).texts, fills }; };
+  const good = `const box = shape('box'), n = shape('n'), s = scene('b'), r = random();
+    return { seek(t) { box.x = libs.m.twice(t - s.start) + W; box.fill = theme.hot === '#f00' ? '#0f0' : '#00f'; n.text = 't' + t; box._own = 1; } };`;
+  const d = T.parse(x(good)), D = T.defaults(d), [land, port] = d.layouts;
+  eq([d.web.libs[0].name, d.web.script.line], ['m', 5], 'web: parsed');
+  const web = await W.load(d);
+  eq({ ...web.frame(d, 3, D, land).get('box') }, { x: 1922, fill: '#0f0' }, "web: values at t (a library's own _names stay out)");
+  eq({ ...web.frame(d, 3, D, port).get('box') }, { x: 1082, fill: '#0f0' }, 'web: runs again for another layout');
+  const on = draw(d, web, 3), off = draw(d, undefined, 3);
+  eq(on.texts, ['t3'], 'web: text from the script'); ok(on.fills.includes('#0f0'), 'web: fill from the script');
+  eq(off.texts, ['0'], 'web: without the argument the script does nothing'); ok(off.fills.includes('#f00'), "web: … and the fill is the document's");
+  const plain = T.parse(x(good, { root: '' })); eq(plain.web, undefined, 'web: needs mode="web"'); eq(await W.load(plain), null, 'web: load() of a plain document is null');
+  eq(T.validate(x(good, { root: '' })).warnings.filter((w) => /only works in web mode/.test(w)).length, 2, 'web: <libs>/<script> without mode warn');
+  const read = await W.load(T.parse(x('const b = shape("box"); b.x = 5; b.x = null; if (b.x !== 960 || b.rot !== 0 || b.scale !== 1 || !("w" in b) || "zz" in b) throw new Error("got " + b.x);')));
+  eq(Object.keys(read.frame(d, 0, D, land).get('box')), [], "web: reads the document's values and defaults, null gives them back");
+  const fails = async (code, re, msg) => { const w = await W.load(T.parse(x(code))); let m = ''; try { w.frame(d, 1, D, land); } catch (e) { m = e.message; } ok(re.test(m), 'web: ' + msg + ': got ' + m); };
+  await fails('\nfoo();', /^line 7 <script>: foo is not defined/, 'setup error line');
+  await fails('return { seek(t) {\n nope(t); } }', /^line 7 <script>: nope is not defined/, 'seek error line');
+  await fails('shape("bax")', /no shape has that id \(did you mean "box"\?\)/, 'unknown shape');
+  await fails('shape("box").scal = 2', /has no "scal" \(did you mean "scale"\?\)/, 'unknown property');
+  await fails('shape("box").when = 1', /cannot be set from a script/, 'fixed property');
+  await fails('return { seek() { shape("box").x = NaN } }', /was set to NaN/, 'NaN');
+  await fails('return Promise.resolve()', /not a promise/, 'promise');
+  let e1 = ''; try { await W.load(T.parse(x('', { src: 'data:text/javascript,throw 1' }))); } catch (e) { e1 = e.message; } ok(/^line 2 <lib>: cannot load "m"/.test(e1), 'web: library that fails: got ' + e1);
+  const lint = (code, o) => { const r = T.validate(x(code, o)); return r.errors.concat(r.warnings).join('\n'); };
+  eq(lint(good), '', 'web: a good document has no messages');
+  const rnd = lint('// Date.now()\nconst r = Math.random(), s = "setTimeout";'); ok(/line 7 <script>: uses Math\.random\(\)/.test(rnd) && !/clock|timer/.test(rnd), 'web: Math.random warns, comments and strings do not: ' + rnd);
+  ok(/line 6 <script>: shape\("bix"\): no shape has that id/.test(lint('shape("bix")')), 'web: unknown shape found without running');
+  ok(/2 shapes have that id/.test(lint('shape("box")', { more: '<rect id="box"/>' })), 'web: duplicate id');
+  ok(/no exact version/.test(lint('', { src: 'https://cdn.jsdelivr.net/npm/gsap/+esm' })), 'web: exact version');
+  // imports and components: the script keeps its own line numbers
+  const c = x('\n\nfoo()').replace('<timeline>', '<defs><component id="card" props="t">\n<text id="z" text="%{t}"/>\n</component></defs><timeline>').replace('<text id="n"', '<card t="a"/><text id="n"');
+  const f = T.flatten(c); eq(f.lineMap[f.xml.split('\n').indexOf('foo()') + 1], c.split('\n').indexOf('foo()') + 1, 'web: flatten keeps script lines');
+}
 console.log(`${failed ? 'FAIL' : 'ok  '} unit · ${n - failed}/${n}`); process.exit(failed ? 1 : 0);

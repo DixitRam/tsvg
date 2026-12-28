@@ -1,6 +1,6 @@
 // dist/: the npm package (@dixitram/tsvg), served by jsdelivr so claude.ai artifacts can load it (they allow
 // scripts from cdn.jsdelivr.net/npm/ only, and no fetch at all).
-//   dist/tsvg.js       the three engine files as one classic script (window.TSVG, TSVGZip, TSVGPlayer) + autoplay
+//   dist/tsvg.js       the engine files as one classic script (window.TSVG, TSVGZip, TSVGPlayer) + autoplay
 //   dist/tsvg-libs.js  the built-in libraries (tsvg:report, tech, …) and their fonts/sounds, keyed by their jsr.io URL
 // publish: npm run build && npm publish ./dist --access public
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, rmSync } from 'node:fs';
@@ -28,7 +28,7 @@ const autoplay = `
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();
 `;
-const body = ['tsvg-core.js', 'tsvg-zip.js', 'tsvg-player.js'].map((f) => `// ── ${f} ──\n` + readFileSync(root + 'web/' + f, 'utf8')).join('\n');
+const body = ['tsvg-core.js', 'tsvg-zip.js', 'tsvg-web.js', 'tsvg-player.js'].map((f) => `// ── ${f} ──\n` + readFileSync(root + 'web/' + f, 'utf8')).join('\n');
 writeFileSync(root + 'dist/tsvg.js', head + body + autoplay);
 
 // libraries: .tsvgl as text, everything they load (fonts, sounds) as base64; the player turns those into blob: URLs

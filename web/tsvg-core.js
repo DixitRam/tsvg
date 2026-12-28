@@ -339,6 +339,7 @@
       const a = Object.entries(e.attrs).map(([k, v]) => ' ' + k + '="' + esc(v) + '"').join('');
       const text = e.text && e.text.trim() ? e.text : '';
       if (!e.children.length && !text) return put(ind + '<' + e.name + a + '/>', e.line);
+      if (e.name === 'script' && !e.children.length) { const at = ln; put(ind + '<script' + a + '>' + escT(text) + '</script>', e.line); for (let k = at + 1; k < ln; k++) lineMap[k] = e.line + k - at; return; } // code keeps its line numbers
       if (!e.children.length) return put(ind + '<' + e.name + a + '>' + escT(text.trim()) + '</' + e.name + '>', e.line);
       put(ind + '<' + e.name + a + '>', e.line);
       if (text) put(ind + '  ' + escT(text.trim()), e.line);
@@ -507,6 +508,9 @@
       fns: {}, fnSrc: {}, data: {}, symbols: {}, gradients: {}, clips: {}, masks: {}, assets: {}, fonts: [], scenes: [], backdrop: [], overlay: [],
       audio: [], says: [], voices: {}, chapters: [], duration: 0, warnings: [],
     };
+    // web mode: <tsvg mode="web"> may load JavaScript libraries and carry one <script>. The core only reads them;
+    // web/tsvg-web.js runs them, and only where the page allows it.
+    if (r.attrs.mode === 'web') { const sc = one('script'); doc.web = { libs: kids(one('libs') || { children: [] }, 'lib').map((l) => ({ name: l.attrs.name, src: l.attrs.src, line: l.line })), script: sc ? { code: sc.text, line: sc.line } : null }; }
     for (const l of kids(one('layouts') || r, 'layout')) doc.layouts.push({ id: l.attrs.id, w: +l.attrs.w, h: +l.attrs.h });
     if (!doc.layouts.length) doc.layouts.push({ id: 'landscape', w: 1920, h: 1080 });
     for (const o of kids(one('options') || r, 'option')) doc.options.push({ id: o.attrs.id, label: o.attrs.label || o.attrs.id, default: o.attrs.default, choices: kids(o, 'choice').map((c) => ({ id: c.attrs.id, label: c.attrs.label || c.attrs.id })) });
@@ -674,8 +678,11 @@
   }
   function withAlpha(c, a) { const p = parseColor(c); if (!p || a >= 1) return c; return 'rgba(' + p[0] + ',' + p[1] + ',' + p[2] + ',' + +(p[3] * a).toFixed(3) + ')'; }
 
-  // property = base attribute, then <anim>/<keys> in order (later started anims win)
+  // web mode: the value a script gave this shape's property (undefined: it did not)
+  function scripted(node, name, env) { const s = env.web && node.a.id != null ? env.web.get(node.a.id) : undefined; return s ? s[name] : undefined; }
+  // property = a script's value (web mode), else the base attribute, then <anim>/<keys> in order (later started anims win)
   function prop(node, name, env, doc, dflt) {
+    if (env.web) { const s = scripted(node, name, env); if (s !== undefined) return s; }
     let v = attr(node, name, env, doc, dflt);
     let first = true;
     for (const an of node.anims) {
@@ -762,7 +769,7 @@
   const MONO = "ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace";
   function famList(fams) { return fams.map((f) => "'" + f + "', ").join('') + (fams.some((f) => /mono|code|courier|consol/i.test(f)) ? MONO : FONT); }
   function textOf(n, env) {
-    const raw = pick(n.a, 'text', env); const t = raw != null && NUMERIC.test(raw) ? raw : String(value(raw, env, env.doc) ?? '');
+    const js = scripted(n, 'text', env); const raw = pick(n.a, 'text', env); const t = js !== undefined ? String(js) : raw != null && NUMERIC.test(raw) ? raw : String(value(raw, env, env.doc) ?? '');
     if (n.a.syntax == null || n.a.syntax === '' || n.a.syntax === '0') return t;
     const bg = parseColor(env.theme && env.theme.bg); const dark = !bg || (bg[0] * 299 + bg[1] * 587 + bg[2] * 114) / 1000 < 140;
     return syntaxMarkup(t, String(pick(n.a, 'syntax', env)), dark);
@@ -1149,8 +1156,8 @@
       }
       case 'text': {
         if (isRich(n)) { const tx = S('x', 0), ty = S('y', 0); pivot(tx, ty); clipTo(); drawRichText(ctx, n, env, P, paintOf(ctx, fillRaw, env), sw > 0 ? paintOf(ctx, strokeRaw, env) : null, sw, tx, ty); break; }
-        const rawText = pick(n.a, 'text', env);
-        let txt = rawText != null && NUMERIC.test(rawText) ? rawText : String(value(rawText, env, doc) ?? '');
+        const js = scripted(n, 'text', env); const rawText = pick(n.a, 'text', env);
+        let txt = js !== undefined ? String(js) : rawText != null && NUMERIC.test(rawText) ? rawText : String(value(rawText, env, doc) ?? '');
         const reveal = P('reveal', 1); if (reveal < 1) txt = [...txt].slice(0, Math.round([...txt].length * reveal)).join('');
         if (env.texts) env.texts.push(txt);
         const size = P('size', 48), weight = P('weight', 400), x = P('x', 0), y = P('y', 0);
@@ -1290,10 +1297,13 @@
     }
   }
 
-  // draw the frame at time t; ctx already maps layout units (layout.w × layout.h) to the target
-  function renderFrame(ctx, doc, t, opts, layout, images) {
+  // draw the frame at time t; ctx already maps layout units (layout.w × layout.h) to the target.
+  // web (optional): the running script of a mode="web" document (TSVGWeb.load). It is moved to t here, before every
+  // draw, so previews, exports and the main picture can each ask for any time in any order.
+  function renderFrame(ctx, doc, t, opts, layout, images, web) {
     doc = forOptions(doc, opts);
     const env = makeEnv(doc, opts, layout, t, images); env.texts = [];
+    if (web) env.web = web.frame(doc, t, opts, layout);
     ctx.save();
     ctx.fillStyle = paintOf(ctx, env.theme.bg || '#000', env); ctx.fillRect(0, 0, layout.w, layout.h);
     drawNodes(ctx, doc.backdrop, env);
@@ -1400,7 +1410,10 @@
       return out;
     };
     const at = (el) => 'line ' + el.line + ' <' + el.name + '>: ';
-    for (const k of r.children) if (!ROOT_KIDS.includes(k.name)) warnings.push(at(k) + 'unknown section, ignored' + hint(k.name, ROOT_KIDS));
+    const WEB_KIDS = ['libs', 'script'];
+    for (const k of r.children) if (WEB_KIDS.includes(k.name)) { if (!doc.web) warnings.push(at(k) + 'only works in web mode (<tsvg mode="web">), ignored'); } else if (!ROOT_KIDS.includes(k.name)) warnings.push(at(k) + 'unknown section, ignored' + hint(k.name, doc.web ? ROOT_KIDS.concat(WEB_KIDS) : ROOT_KIDS));
+    if (r.attrs.mode != null && r.attrs.mode !== 'web') warnings.push(at(r) + 'mode "' + r.attrs.mode + '" is unknown, ignored (web, or leave it out)');
+    if (doc.web) lintWeb(r, doc, at, errors, warnings);
     const checkValue = (el, name, v) => {
       if (v == null) return;
       if (v[0] === '@' && !doc.strings[v.slice(1)]) errors.push(at(el) + name + ': unknown string "' + v + '"' + hint(v.slice(1), Object.keys(doc.strings)));
@@ -1445,6 +1458,35 @@
     return { errors, warnings };
   }
 
+  // web mode: <libs> and <script>, without running anything
+  const NOT_PURE = [[/\bMath\s*\.\s*random\b/g, 'Math.random()', 'use random(), it gives the same numbers every time'], [/\bDate\s*\.\s*now\b|\bnew\s+Date\b/g, 'the clock (Date)', 'use the t of seek(t)'], [/\bperformance\s*\.\s*now\b/g, 'performance.now()', 'use the t of seek(t)'], [/\b(?:setTimeout|setInterval)\b/g, 'a timer', 'use the t of seek(t)'], [/\brequestAnimationFrame\b/g, 'requestAnimationFrame', 'TSVG calls seek(t) before every frame']];
+  function lintWeb(r, doc, at, errors, warnings) {
+    const seen = new Set();
+    for (const s of r.children.filter((c) => c.name === 'libs')) for (const l of s.children) {
+      if (l.name !== 'lib') { warnings.push(at(l) + 'only <lib> goes in <libs>' + hint(l.name, ['lib'])); continue; }
+      for (const k of Object.keys(l.attrs)) if (k !== 'name' && k !== 'src') warnings.push(at(l) + 'unknown attribute "' + k + '", ignored' + hint(k, ['name', 'src']));
+      const n = l.attrs.name, src = l.attrs.src;
+      if (!n || !/^[A-Za-z_$][\w$]*$/.test(n)) errors.push(at(l) + 'needs a name="…" usable in code (libs.' + (n || 'name') + ')'); else if (seen.has(n)) errors.push(at(l) + 'the name "' + n + '" is used twice'); seen.add(n);
+      if (!src) errors.push(at(l) + 'needs src="…"');
+      else if (/^http:/.test(src)) warnings.push(at(l) + 'src uses http:, which https pages block: use https:');
+      else if (/^https:/.test(src) && !/@\d+\.\d+\.\d+|\/v?\d+\.\d+\.\d+\//.test(src)) warnings.push(at(l) + 'src has no exact version (like name@1.2.3): a new release could change this video');
+    }
+    const scripts = r.children.filter((c) => c.name === 'script');
+    if (!scripts.length) warnings.push(at(r) + 'mode="web" but there is no <script>');
+    for (const s of scripts.slice(1)) errors.push(at(s) + 'only one <script> is allowed');
+    if (!scripts.length) return;
+    const el = scripts[0]; if (el.children.length) errors.push(at(el) + 'put the code in <![CDATA[ … ]]>');
+    const line = (i) => 'line ' + (el.line + el.text.slice(0, i).split('\n').length - 1) + ' <script>: ';
+    const noComments = el.text.replace(/\/\*[\s\S]*?\*\/|(^|[^:'"`\\])\/\/.*/g, (m) => m.replace(/[^\n]/g, ' '));
+    const bare = noComments.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, (m) => ' '.repeat(m.length));
+    for (const [re, what, instead] of NOT_PURE) for (const m of bare.matchAll(re)) warnings.push(line(m.index) + 'uses ' + what + ', so a frame can look different each time: ' + instead);
+    const ids = {}; (function walk(e) { for (const c of e.children) { if (SHAPES.has(c.name) && c.attrs.id) ids[c.attrs.id] = (ids[c.attrs.id] || 0) + 1; walk(c); } })(r);
+    for (const m of noComments.matchAll(/\bshape\(\s*(['"])([^'"]+)\1\s*\)/g)) {
+      if (!ids[m[2]]) errors.push(line(m.index) + 'shape("' + m[2] + '"): no shape has that id' + hint(m[2], Object.keys(ids)));
+      else if (ids[m[2]] > 1) warnings.push(line(m.index) + 'shape("' + m[2] + '"): ' + ids[m[2]] + ' shapes have that id, the script moves all of them');
+    }
+  }
+
   function validate(xml, vo = {}) {
     const { files, samples = 4 } = vo;
     if (needsLibs(xml)) { // imports/components: check the flattened document, report source lines
@@ -1467,6 +1509,7 @@
     const ref = (r, what) => { const p = assetPath(doc, r); if (!p) errors.push(what + ': missing src'); else if (files && !files.has(p) && !/^(https?|data):/.test(p)) errors.push(what + ': file not in package: ' + p); };
     for (const [id, a] of Object.entries(doc.assets)) ref(a.src, 'asset ' + id);
     for (const f of doc.fonts) ref(f.src, 'font ' + f.family);
+    if (doc.web) for (const l of doc.web.libs) if (l.src) ref(l.src, 'lib ' + l.name);
     for (const a of doc.audio) { if (!doc.assets[a.src] && !/\//.test(a.src || '')) errors.push('audio src "' + a.src + '" is neither an asset id nor a path'); }
     for (const v of Object.values(doc.voices)) ref(v.src, 'voice');
     for (const s of doc.says) for (const l of langs.length ? langs : ['en']) {
@@ -1504,6 +1547,6 @@
     root.Path2D = class { constructor() {} moveTo() {} lineTo() {} rect() {} roundRect() {} ellipse() {} closePath() {} addPath() {} };
   }
 
-  root.TSVG = { VERSION, PKG, syntaxMarkup, forOptions, duckAt, captions, needsLibs, loadLibs, flatten, serializeXML, describeLib, libUrl, lint, parse, parseXML, compile, renderFrame, sayLines, audioPlan, assetPath, defaults, combos, validate, EASE, value, makeEnv };
+  root.TSVG = { VERSION, PKG, syntaxMarkup, forOptions, duckAt, captions, needsLibs, loadLibs, flatten, serializeXML, describeLib, libUrl, lint, parse, parseXML, compile, renderFrame, sayLines, audioPlan, assetPath, defaults, combos, validate, EASE, value, makeEnv, attr, hint, COMMON, ATTRS };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TSVG;
 })(typeof window !== 'undefined' ? window : globalThis);

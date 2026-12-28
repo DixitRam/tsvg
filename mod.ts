@@ -25,6 +25,7 @@
  */
 import "./web/tsvg-core.js";
 import "./web/tsvg-zip.js";
+import "./web/tsvg-web.js";
 import "./web/tsvg-player.js";
 
 /** Values in the viewer's option set, e.g. `{ lang: "gu", mix: "speech", theme: "dark" }`. */
@@ -103,7 +104,7 @@ export interface TSVGCore {
   /** Expand imports and components into plain TSVG. */
   flatten(xml: string, libs?: TSVGLibs, options?: Partial<TSVGLibOptions>): TSVGFlat;
   /** Draw the frame at time `t` (seconds). `ctx` must already map layout units to the target. */
-  renderFrame(ctx: CanvasRenderingContext2D, doc: TSVGDocument, t: number, opts: TSVGOptions, layout: TSVGLayout, images?: Record<string, CanvasImageSource>): void;
+  renderFrame(ctx: CanvasRenderingContext2D, doc: TSVGDocument, t: number, opts: TSVGOptions, layout: TSVGLayout, images?: Record<string, CanvasImageSource>, web?: TSVGWebRun | null): void;
   /** Static checks plus a dry run of every frame sample under every option set and layout. */
   validate(xml: string, options?: { files?: { has(path: string): boolean }; samples?: number; libs?: TSVGLibs } & Partial<TSVGLibOptions>): TSVGValidation;
   sayLines(doc: TSVGDocument, opts: TSVGOptions): TSVGSayLine[];
@@ -117,6 +118,19 @@ export interface TSVGCore {
   /** Compile an expression of the TSVG expression language. */
   // deno-lint-ignore no-explicit-any
   compile(src: string): (env: any) => unknown;
+}
+
+/** The running script of a `mode="web"` document, for {@link TSVGCore.renderFrame}. */
+export interface TSVGWebRun {
+  /** Start again at the next frame. */
+  reset(): void;
+  /** Stop the script. */
+  dispose(): void;
+}
+/** Web mode: loads the libraries of a `mode="web"` document and runs its script. */
+export interface TSVGWebApi {
+  /** Resolves to null for a plain document. `url` maps a path next to the document to a URL. */
+  load(doc: TSVGDocument, options?: { url?: (path: string) => string }): Promise<TSVGWebRun | null>;
 }
 
 /** `.tsvg.zip` packages: a zip with `main.tsvg` plus the files it references. */
@@ -139,6 +153,8 @@ export interface TSVGPlayerInit {
   onOptions?: (opts: TSVGOptions) => void;
   /** false: frames only, no controls (posters, thumbnails). Default true. */
   controls?: boolean;
+  /** true: `mode="web"` documents may run their JavaScript in this page. Only for documents you trust. Default false. */
+  web?: boolean;
 }
 
 /** A player with real video controls, mounted into `host`. */
@@ -183,5 +199,7 @@ const g = globalThis as any;
 export const TSVG: TSVGCore = g.TSVG;
 /** `.tsvg.zip` package reader/writer. */
 export const TSVGZip: TSVGZipApi = g.TSVGZip;
+/** Web mode (runs JavaScript from documents you trust). */
+export const TSVGWeb: TSVGWebApi = g.TSVGWeb;
 /** The web player (needs a DOM). */
 export const TSVGPlayer: TSVGPlayerClass = g.TSVGPlayer;
