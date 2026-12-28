@@ -281,7 +281,7 @@ const loc = (file, m) => { const k = /^line (\d+) /.exec(m); return k ? `${file}
 // web mode: a syntax error in <script>, with its line (nothing runs)
 function scriptSyntax(r) {
   const s = r.doc && r.doc.web && r.doc.web.script; if (!s) return;
-  try { new Script('(function(){"use strict";' + s.code + '\n})', { filename: 'tsvg-script.js' }); }
+  try { new Script('(async function(){"use strict";' + s.code + '\n})', { filename: 'tsvg-script.js' }); }
   catch (e) { const m = /^tsvg-script\.js:(\d+)/.exec(e.stack || ''); r.errors.push(`line ${s.line + (m ? Math.min(+m[1], s.code.split('\n').length) - 1 : 0)} <script>: ${e.message}`); r.ok = false; }
 }
 // static checks + a browser pass over every layout: text off the frame, text on top of text. Returns { errors, warnings }.
@@ -529,12 +529,13 @@ async function vocaSpeak(jobs) {
   await b.close(); return out;
 }
 async function browser(src) {
+  // a web mode script runs in the page: it may read the document's own folder, nothing else on this computer
+  let scripted = false; try { scripted = !!src && !!TSVG.parse(src.xml).web; } catch {}
+  const args = scripted ? ['--enable-unsafe-swiftshader'] : []; // 3D also on machines without a graphics card
   let chromium; try { ({ chromium } = await deps.playwright()); } catch (e) { die(e.message); }
   const exe = process.env.TSVG_CHROME;
-  const b = await chromium.launch(exe ? { executablePath: exe } : { channel: 'chrome' }).catch((e) => die('cannot start Chrome (' + e.message.split('\n')[0] + '); set TSVG_CHROME'));
+  const b = await chromium.launch(exe ? { executablePath: exe, args } : { channel: 'chrome', args }).catch((e) => die('cannot start Chrome (' + e.message.split('\n')[0] + '); set TSVG_CHROME'));
   const page = await b.newPage();
-  // a web mode script runs in this page: it may read the document's own folder, nothing else on this computer
-  let scripted = false; try { scripted = !!src && !!TSVG.parse(src.xml).web; } catch {}
   await page.route('http://tsvg.local/**', async (route) => {
     const p = decodeURIComponent(new URL(route.request().url()).pathname.slice(1));
     if (scripted && (p.startsWith('__file/') || p.split(/[\\/]/).includes('..'))) return route.fulfill({ status: 403, body: 'not allowed' });
@@ -568,6 +569,7 @@ window.setup = async (xml) => {
 // <video>: a dry render collects the clip times a frame needs; seek every clip there, then draw for real
 const vids = [];
 async function prep(t, o, L) {
+  if (web) await web.prepare(doc, o, L); // textures and models
   if (!vids.length) return;
   for (const v of vids) v.want = null;
   const sc = document.createElement('canvas'); sc.width = 8; sc.height = 8;
@@ -584,7 +586,8 @@ window.frame = async (t, opts, layoutId, width, type, q, cc) => {
   const ctx = cv.getContext('2d'); ctx.setTransform(w / L.w, 0, 0, w / L.w, 0, 0);
   TSVG.renderFrame(ctx, doc, t, o, L, images, web);
   if (cc) burnCaption(ctx, t, o, L);
-  return cv.toDataURL(type || 'image/png', q || 0.92);
+  try { return cv.toDataURL(type || 'image/png', q || 0.92); }
+  catch (e) { throw new Error(e.name === 'SecurityError' ? 'this frame has a picture from another site that does not allow it (CORS), so it cannot be saved. Put the file next to the document' : e.message); }
 };
 // captions burned into exported video (--captions): same look as the web player
 function burnCaption(ctx, t, o, L) {
@@ -598,8 +601,9 @@ function burnCaption(ctx, t, o, L) {
   ctx.restore();
 }
 // layout check: every text drawn at the sample times, as boxes in layout units → off-frame and overlapping text
-window.bounds = (times, opts, layoutId) => {
+window.bounds = async (times, opts, layoutId) => {
   const L = doc.layouts.find((l) => l.id === layoutId) || doc.layouts[0];
+  if (web) await web.prepare(doc, Object.assign(TSVG.defaults(doc), opts), L);
   const k = 0.5, w = Math.round(L.w * k), h = Math.round(L.h * k);
   const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d');
   const proto = CanvasRenderingContext2D.prototype; const orig = proto.fillText; let boxes = [];
@@ -641,14 +645,22 @@ window.webCheck = async (opts, layoutId) => {
   const errors = [], warnings = []; const own = console.warn; const at = 'line ' + (doc.web.script ? doc.web.script.line : 1) + ' <script>: ';
   console.warn = (...a) => { const m = at + 'a library says: ' + a.map(String).join(' '); if (!warnings.includes(m)) warnings.push(m); };
   const snap = (values) => { const s = {}; for (const [id, v] of values) for (const k in v) s[JSON.stringify([id, k])] = v[k]; return s; };
+  // canvases: a small copy of what the script drew, read back right after seek(t)
+  const sc = document.createElement('canvas'); sc.width = 48; sc.height = 27; const sx = sc.getContext('2d', { willReadFrequently: true }); const drawn = new Set(), used = new Set();
+  const pics = (values) => { const out = {}; for (const [id, c] of values.canvases || []) { used.add(id); sx.clearRect(0, 0, 48, 27); sx.drawImage(c, 0, 0, 48, 27); const d = sx.getImageData(0, 0, 48, 27).data; for (let i = 3; i < d.length; i += 4) if (d[i]) { drawn.add(id); break; } out[id] = d; } return out; };
+  const picDiff = (a, b) => { for (const id in a) for (let i = 0; i < a[id].length; i++) if (!b[id] || Math.abs(a[id][i] - b[id][i]) > 12) return id; return null; };
   const diff = (a, b) => { for (const k of new Set(Object.keys(a).concat(Object.keys(b)))) { const [id, p] = JSON.parse(k); const val = (s) => (k in s ? s[k] : web.base(id, p)); const x = val(a), y = val(b); if (typeof x === 'number' && typeof y === 'number' ? Math.abs(x - y) > 0.01 : String(x) !== String(y)) return ['shape("' + id + '").' + p, x, y]; } return null; };
   try {
-    const N = 120, times = Array.from({ length: N + 1 }, (_, i) => (V.duration * i) / N); web.reset();
-    const played = times.map((t) => snap(web.frame(V, t, o, L)));
+    web.reset(); await web.prepare(doc, o, L); web.frame(V, 0, o, L);
+    const N = web.values.canvases.size ? 30 : 120, times = Array.from({ length: N + 1 }, (_, i) => (V.duration * i) / N); // 3D takes longer
+    const shots = []; const played = times.map((t) => { const v = web.frame(V, t, o, L); shots.push(pics(v)); return snap(v); });
+    for (const id of used) if (!drawn.has(id)) warnings.push(at + 'nothing was ever drawn on <canvas id="' + id + '">: draw in seek(t)');
     const t1 = V.duration * 0.37; const before = snap(web.frame(V, t1, o, L)); await new Promise((r) => setTimeout(r, 120)); const moved = diff(before, snap(web.values));
     if (moved) warnings.push(at + moved[0] + ' changes by itself, without seek(t): pause the animation (GSAP: gsap.timeline({ paused: true })) and move it only in seek(t)');
-    web.reset();
-    for (let i = 0; i <= N; i++) { const k = (i * 47 + 60) % (N + 1); const d = diff(played[k], snap(web.frame(V, times[k], o, L))); if (d) { warnings.push(at + d[0] + ' is different when you jump to ' + times[k].toFixed(2) + 's (' + d[2] + ') than when it plays (' + d[1] + '): seek(t) must set everything from t alone'); break; } }
+    web.reset(); await web.prepare(doc, o, L);
+    for (let i = 0; i <= N; i++) { const k = (i * 47 + 60) % (N + 1); const v = web.frame(V, times[k], o, L); const pic = picDiff(shots[k], pics(v)); const d = diff(played[k], snap(v));
+      if (pic) { warnings.push(at + 'the picture on <canvas id="' + pic + '"> is different when you jump to ' + times[k].toFixed(2) + 's than when it plays: seek(t) must set everything from t alone'); break; }
+      if (d) { warnings.push(at + d[0] + ' is different when you jump to ' + times[k].toFixed(2) + 's (' + d[2] + ') than when it plays (' + d[1] + '): seek(t) must set everything from t alone'); break; } }
   } catch (e) { errors.push(e.message); }
   web.reset(); console.warn = own; return { errors, warnings };
 };

@@ -219,6 +219,7 @@
       }
       this.syncLines();
       await Promise.race([this.loadFonts(), new Promise((r) => setTimeout(r, 3000))]);
+      if (this.web) await this.web.prepare(this.doc, this.opts, this.layout());
       this.t = Math.min(this.t, this.tl.duration);
       this.buildTicks(); this.syncLines(); this.renderMenu(); this.draw();
       if (this.controls) { this.q('[data-a=voice]').classList.toggle('hidden', !this.lines.length); if (root.speechSynthesis && !this._vc) { this._vc = 1; speechSynthesis.addEventListener('voiceschanged', () => this.renderMenu()); } }
@@ -497,6 +498,9 @@
     draw() {
       if (!this.doc) return;
       const W = this.el.clientWidth, H = this.el.clientHeight; const L = this.layout(); const ctx = this.ctx;
+      // web mode: while the script loads its textures and models the last picture stays, then this draws again
+      const wait = this.web && !this.blocked && this.web.prepare(this.doc, this.opts, L);
+      if (wait) { if (this.waiting !== wait) { this.waiting = wait; wait.then(() => { if (this.waiting === wait) { this.waiting = null; this.draw(); } }); } return; }
       // never more than MAX_DENSITY canvas pixels per layout unit: a 1920-wide video on a 3456-pixel Retina screen
       // would paint 3.2× the pixels the document has, for no visible gain (and every frame pays for them)
       const fitK = Math.min(W / L.w, H / L.h) || 1;

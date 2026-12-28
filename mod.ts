@@ -122,6 +122,8 @@ export interface TSVGCore {
 
 /** The running script of a `mode="web"` document, for {@link TSVGCore.renderFrame}. */
 export interface TSVGWebRun {
+  /** Start the script for these options and layout. A promise while it loads textures or models, else null: await it before drawing. */
+  prepare(doc: TSVGDocument, opts: TSVGOptions, layout: TSVGLayout): Promise<void> | null;
   /** Start again at the next frame. */
   reset(): void;
   /** Stop the script. */

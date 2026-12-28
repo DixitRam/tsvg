@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Web mode: 3D with Three.js (threejs.org), timed with GSAP (gsap.com). Both load from a CDN, so it needs internet.
+     Look:    tsvg watch examples/web/three.tsvg
+     Check:   tsvg check examples/web/three.tsvg
+     Video:   tsvg export examples/web/three.tsvg -o three.mp4
+     <canvas id="stage"> is where Three.js draws. TSVG places it like an image, so shapes and text can go under and over it.
+     The labels in the last scene are TSVG text that follows the 3D bars. -->
+<tsvg version="0.15" mode="web" title="TSVG + Three.js">
+  <modules>
+    <module name="three" src="https://cdn.jsdelivr.net/npm/three@0.188.0/+esm"/>
+    <module name="gsap" src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/+esm"/>
+  </modules>
+  <layouts>
+    <layout id="landscape" w="1920" h="1080"/>
+    <layout id="portrait" w="1080" h="1920"/>
+  </layouts>
+  <options>
+    <option id="theme" label="Theme" default="dark"><choice id="dark" label="Dark"/><choice id="light" label="Light"/></option>
+  </options>
+  <themes>
+    <theme id="dark" bg="#0d1017" fg="#f4f6fb" muted="#98a1b8" floor="#171c28" accent="#f5a623" accent2="#4fc3f7"/>
+    <theme id="light" bg="#f3efe7" fg="#1c2130" muted="#5f687c" floor="#e4ded2" accent="#ee8a00" accent2="#1593d1"/>
+  </themes>
+  <assets>
+    <asset id="planet" src="images/planet.jpg"/>
+  </assets>
+
+  <!-- one 3D picture behind all three scenes -->
+  <backdrop>
+    <canvas id="stage" w="=W" h="=H"/>
+  </backdrop>
+
+  <timeline>
+    <scene id="shape" dur="4" chapter="A 3D shape">
+      <text x="=W/2" y="=H * 0.86" text="Real 3D, inside a TSVG" size="68" weight="800" align="center" at="0.6"><anim prop="opacity" from="0" to="1" dur="0.5"/></text>
+    </scene>
+    <scene id="planet" dur="4" chapter="A picture on a ball">
+      <text x="=W/2" y="=H * 0.86" text="Pictures load before the first frame" size="56" weight="800" align="center" at="0.6"><anim prop="opacity" from="0" to="1" dur="0.5"/></text>
+    </scene>
+    <scene id="chart" dur="5" chapter="A 3D chart">
+      <text x="=W/2" y="=H * 0.12" text="Text that follows 3D" size="68" weight="800" align="center" at="0.3"><anim prop="opacity" from="0" to="1" dur="0.5"/></text>
+      <text id="v0" size="44" weight="800" align="center" text=""/>
+      <text id="v1" size="44" weight="800" align="center" text=""/>
+      <text id="v2" size="44" weight="800" align="center" text=""/>
+      <text id="v3" size="44" weight="800" align="center" text=""/>
+      <text id="v4" size="44" weight="800" align="center" text="" fill="$accent"/>
+    </scene>
+  </timeline>
+
+  <script><![CDATA[
+    const THREE = modules.three, { gsap } = modules.gsap;
+
+    // ── the 3D world ──
+    const canvas = shape('stage').canvas;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setSize(W, H, false);
+    renderer.shadowMap.enabled = true;
+    const world = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(W > H ? 35 : 64, W / H, 0.1, 100);
+    world.add(new THREE.HemisphereLight('#ffffff', theme.floor, 1.6));
+    const sun = new THREE.DirectionalLight('#ffffff', 3);
+    sun.position.set(5, 8, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 4;
+    Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
+    world.add(sun);
+
+    // 1 · a knot
+    const knot = new THREE.Mesh(
+      new THREE.TorusKnotGeometry(1.25, 0.42, 220, 32),
+      new THREE.MeshStandardMaterial({ color: theme.accent, roughness: 0.28, metalness: 0.15 }));
+    knot.position.y = 0.4;
+
+    // 2 · a planet and its moon; await = no frame is drawn before the picture is here
+    const picture = await new THREE.TextureLoader().loadAsync(file('planet'));
+    picture.colorSpace = THREE.SRGBColorSpace;
+    const planet = new THREE.Group();
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1.7, 96, 64), new THREE.MeshStandardMaterial({ map: picture, roughness: 0.9 }));
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 48, 32), new THREE.MeshStandardMaterial({ color: '#c9ced9', roughness: 1 }));
+    for (const m of [ball, moon]) { m.castShadow = m.receiveShadow = true; planet.add(m); }
+    planet.position.y = 0.4; planet.rotation.z = 0.3;
+
+    // 3 · bars on a floor
+    const values = [24, 38, 31, 57, 86];
+    const chart = new THREE.Group();
+    const floor = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 0.2, 96), new THREE.MeshStandardMaterial({ color: theme.floor, roughness: 1 }));
+    floor.position.y = -0.1; floor.receiveShadow = true; chart.add(floor);
+    const bars = values.map((v, i) => {
+      const g = new THREE.BoxGeometry(0.8, 1, 0.8).translate(0, 0.5, 0);      // grows up from the floor
+      const bar = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: i === 4 ? theme.accent : theme.accent2, roughness: 0.45 }));
+      bar.position.x = (i - 2) * 1.25; bar.castShadow = bar.receiveShadow = true; chart.add(bar);
+      return bar;
+    });
+    chart.position.y = -1.3;
+    world.add(knot, planet, chart);
+
+    // ── when things happen: scene times come from TSVG, moves from GSAP ──
+    const s1 = scene('shape').start, s2 = scene('planet').start, s3 = scene('chart').start;
+    const tl = gsap.timeline({ paused: true });
+    const size = { knot: 0, planet: 0, chart: 0 }, grown = values.map(() => ({ v: 0 }));
+    tl.to(size, { knot: 1, duration: 1.2, ease: 'elastic.out(1, 0.6)' }, s1 + 0.1)
+      .to(size, { knot: 0, duration: 0.45, ease: 'back.in(1.7)' }, s2 - 0.45)
+      .to(size, { planet: 1, duration: 0.9, ease: 'back.out(1.5)' }, s2)
+      .to(size, { planet: 0, duration: 0.45, ease: 'back.in(1.7)' }, s3 - 0.45)
+      .to(size, { chart: 1, duration: 0.7, ease: 'back.out(1.3)' }, s3);
+    grown.forEach((g, i) => tl.to(g, { v: values[i], duration: 1.4, ease: 'bounce.out' }, s3 + 0.6 + i * 0.18));
+
+    const show = (o, k) => { o.visible = k > 0.001; o.scale.setScalar(Math.max(k, 0.001)); };
+    const labels = values.map((v, i) => shape('v' + i)), p = new THREE.Vector3();
+
+    return {
+      seek(t) {
+        tl.seek(t);
+        show(knot, size.knot); show(planet, size.planet); show(chart, size.chart);
+        knot.rotation.set(t * 0.5, t * 0.9, 0);
+        ball.rotation.y = t * 0.45;
+        moon.position.set(Math.cos(t * 1.1) * 2.7, 0.25, Math.sin(t * 1.1) * 2.7);
+        chart.rotation.y = -0.55 + (t - s3) * 0.16;
+        const up = gsap.utils.clamp(0, 1, (t - s3 + 0.4) / 0.8);               // the camera rises for the chart
+        camera.position.set(0, 0.6 + 3.2 * up, 10.5); camera.lookAt(0, 0.1 - 0.2 * up, 0);
+
+        bars.forEach((bar, i) => { bar.visible = grown[i].v > 0; bar.scale.y = Math.max(0.001, grown[i].v / 30); });
+        world.updateMatrixWorld(); camera.updateMatrixWorld();
+        bars.forEach((bar, i) => {                                            // 3D point above the bar → place on the frame
+          p.set(0, 1, 0).applyMatrix4(bar.matrixWorld); p.y += 0.3; p.project(camera);
+          labels[i].x = (p.x + 1) / 2 * W; labels[i].y = (1 - p.y) / 2 * H;
+          labels[i].text = Math.round(grown[i].v); labels[i].opacity = grown[i].v > 0 ? 1 : 0;
+        });
+        renderer.render(world, camera);
+      },
+      dispose() { renderer.dispose(); },
+    };
+  ]]></script>
+</tsvg>

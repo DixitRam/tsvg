@@ -561,7 +561,7 @@
     function buildNodes(el) {
       const out = [];
       for (const c of el.children) {
-        if (!SHAPES.has(c.name)) continue;
+        if (!SHAPES.has(c.name) && !(c.name === 'canvas' && doc.web)) continue; // <canvas>: web mode only
         const node = { type: c.name, a: c.attrs, anims: [], children: [], line: c.line };
         if ((c.name === 'image' || c.name === 'video') && c.attrs.src && !doc.assets[c.attrs.src] && /[/.]/.test(c.attrs.src)) doc.assets[c.attrs.src] = { src: c.attrs.src, type: c.name, poster: c.attrs.poster }; // <image src="path.png"> needs no <asset>
         for (const k of c.children) {
@@ -574,7 +574,7 @@
       return out;
     }
   }
-  function guessType(src) { return AUDIO_EXT.test(src || '') ? 'audio' : FONT_EXT.test(src || '') ? 'font' : VIDEO_EXT.test(src || '') ? 'video' : 'image'; }
+  function guessType(src) { return /\.(glb|gltf|bin|hdr|exr|json)$/i.test(src || '') ? 'file' : AUDIO_EXT.test(src || '') ? 'audio' : FONT_EXT.test(src || '') ? 'font' : VIDEO_EXT.test(src || '') ? 'video' : 'image'; }
   // ───────────────────────── timing ─────────────────────────
   // Scene starts/lengths, say and sfx times for one option set. dur="auto": the scene lasts as long as its narration
   // in the chosen language (+ pad, at least min); a <say> without at= in such a scene follows the previous one (+ gap).
@@ -972,7 +972,7 @@
   function boxOf(ctx, n, env) {
     const P = (k, d) => prop(n, k, env, env.doc, d);
     switch (n.type) {
-      case 'rect': case 'image': case 'video': { const w = P('w', n.type === 'video' ? 1280 : 100), h = P('h', n.type === 'video' ? 720 : 100); return { w, h, ox: w * P('ax', 0), oy: h * P('ay', 0) }; }
+      case 'rect': case 'image': case 'video': case 'canvas': { const w = P('w', n.type === 'video' ? 1280 : 100), h = P('h', n.type === 'video' ? 720 : 100); return { w, h, ox: w * P('ax', 0), oy: h * P('ay', 0) }; }
       case 'circle': { const r = P('r', 50); return { w: 2 * r, h: 2 * r, ox: r, oy: r }; }
       case 'ellipse': { const rx = P('rx', 50), ry = P('ry', rx); return { w: 2 * rx, h: 2 * ry, ox: rx, oy: ry }; }
       case 'text': {
@@ -1014,7 +1014,7 @@
       }
     }
     const W0 = n.a.w != null ? +P('w') : null, H0 = n.a.h != null ? +P('h') : null;
-    const stretchable = (it) => ['rect', 'image', 'video', 'group', 'use', 'row', 'col', 'grid'].includes(it.node.type);
+    const stretchable = (it) => ['rect', 'image', 'video', 'canvas', 'group', 'use', 'row', 'col', 'grid'].includes(it.node.type);
     const resize = (it, k, v) => { if (!stretchable(it)) return; const ax = k === 'w' ? 'ax' : 'ay'; it[k] = v; it['o' + (k === 'w' ? 'x' : 'y')] = v * prop(it.node, ax, it.env, doc, 0); it.node = Object.assign({}, it.node, { a: Object.assign({}, it.node.a, { [k]: String(v) }) }); };
     const inAlign = (mode, room, size) => (mode === 'center' ? (room - size) / 2 : mode === 'end' ? room - size : 0);
     let W, H;
@@ -1183,6 +1183,14 @@
         pivot(x + w / 2, y + h / 2); clipTo();
         if (r > 0) { const p = new Path2D(); p.roundRect(x, y, w, h, r); ctx.clip(p); }
         drawPicture(ctx, pic, x, y, w, h, P('fit', 'cover'));
+        break;
+      }
+      case 'canvas': { // web mode: what the script drew on shape(id).canvas for this frame, placed like an image
+        const cv = env.web && env.web.canvases && env.web.canvases.get(n.a.id); if (!cv) break;
+        const w = P('w', 100), h = P('h', 100), x = P('x', 0) - w * P('ax', 0), y = P('y', 0) - h * P('ay', 0), r = P('r', 0);
+        pivot(x + w / 2, y + h / 2); clipTo();
+        if (r > 0) { const p = new Path2D(); p.roundRect(x, y, w, h, r); ctx.clip(p); }
+        ctx.drawImage(cv, x, y, w, h);
         break;
       }
       case 'image': {
@@ -1377,7 +1385,7 @@
   const ATTRS = {
     rect: ['w', 'h', 'r', 'ax', 'ay'], circle: ['r', 'from', 'to', 'arc'], ellipse: ['rx', 'ry', 'from', 'to', 'arc'],
     line: ['x1', 'y1', 'x2', 'y2', 'draw'], path: ['d', 'draw'], text: ['text', 'size', 'weight', 'italic', 'font', 'align', 'maxw', 'lh', 'reveal', 'rich', 'ls', 'split', 'stagger', 'path', 'offset', 'hl', 'syntax'],
-    image: ['src', 'w', 'h', 'r', 'ax', 'ay', 'fit'], video: ['src', 'w', 'h', 'r', 'ax', 'ay', 'fit', 'start', 'rate', 'loop', 'vol', 'poster', 'cliplen'], group: ['w', 'h', 'ax', 'ay'], use: ['ref', 'w', 'h', 'ax', 'ay'],
+    canvas: ['w', 'h', 'r', 'ax', 'ay'], image: ['src', 'w', 'h', 'r', 'ax', 'ay', 'fit'], video: ['src', 'w', 'h', 'r', 'ax', 'ay', 'fit', 'start', 'rate', 'loop', 'vol', 'poster', 'cliplen'], group: ['w', 'h', 'ax', 'ay'], use: ['ref', 'w', 'h', 'ax', 'ay'],
     row: ['w', 'h', 'ax', 'ay', 'gap', 'pad', 'align', 'justify', 'r'], col: ['w', 'h', 'ax', 'ay', 'gap', 'pad', 'align', 'justify', 'r'], grid: ['w', 'h', 'ax', 'ay', 'gap', 'pad', 'align', 'justify', 'r', 'cols'],
   };
   const OTHER = {
@@ -1440,12 +1448,14 @@
       if (el.name === 'text' && el.attrs.split && !['word', 'char', 'line'].includes(el.attrs.split)) warnings.push(at(el) + 'split="' + el.attrs.split + '": use word, char or line' + hint(el.attrs.split, ['word', 'char', 'line']));
       if (el.name === 'use' && !doc.symbols[el.attrs.ref]) errors.push(at(el) + 'ref "' + el.attrs.ref + '": no <symbol> with that id' + hint(el.attrs.ref || '', Object.keys(doc.symbols)));
     };
+    const isShape = (n) => SHAPES.has(n) || (n === 'canvas' && !!doc.web);
     const walk = (el, container, inScene) => {
       for (const c of el.children) {
         if ((c.name === 'anim' || c.name === 'keys') && container === 'group') continue; // the group's own, checked with it
-        if (SHAPES.has(c.name)) { const box = c.name === 'group' || LAYOUTS.has(c.name); checkAttrs(c, COMMON.concat(ATTRS[c.name])); for (const k of c.children) { if (k.name === 'anim' || k.name === 'keys') checkAttrs(k, OTHER[k.name], c.name); else if (!(box && (SHAPES.has(k.name) || (inScene && (k.name === 'say' || k.name === 'sfx'))))) warnings.push(at(k) + 'not allowed inside <' + c.name + '>, ignored' + hint(k.name, box ? [...SHAPES] : ['anim', 'keys'])); } if (box) walk(c, 'group', inScene); }
+        if (isShape(c.name)) { const box = c.name === 'group' || LAYOUTS.has(c.name); if (c.name === 'canvas' && !c.attrs.id) warnings.push(at(c) + 'needs an id: the script draws on shape(id).canvas'); checkAttrs(c, COMMON.concat(ATTRS[c.name])); for (const k of c.children) { if (k.name === 'anim' || k.name === 'keys') checkAttrs(k, OTHER[k.name], c.name); else if (!(box && (isShape(k.name) || (inScene && (k.name === 'say' || k.name === 'sfx'))))) warnings.push(at(k) + 'not allowed inside <' + c.name + '>, ignored' + hint(k.name, box ? [...SHAPES] : ['anim', 'keys'])); } if (box) walk(c, 'group', inScene); }
         else if ((c.name === 'say' || c.name === 'sfx') && inScene) checkAttrs(c, OTHER[c.name]);
         else if (c.name === 'say' || c.name === 'sfx') warnings.push(at(c) + 'only works directly inside a <scene>');
+        else if (c.name === 'canvas') warnings.push(at(c) + 'only works in web mode (<tsvg mode="web">), ignored');
         else warnings.push(at(c) + 'unknown element, ignored' + hint(c.name, [...SHAPES, 'say', 'sfx']));
       }
     };
@@ -1459,7 +1469,7 @@
   }
 
   // web mode: <modules> and <script>, without running anything
-  const NOT_PURE = [[/\bMath\s*\.\s*random\b/g, 'Math.random()', 'use random(), it gives the same numbers every time'], [/\bDate\s*\.\s*now\b|\bnew\s+Date\b/g, 'the clock (Date)', 'use the t of seek(t)'], [/\bperformance\s*\.\s*now\b/g, 'performance.now()', 'use the t of seek(t)'], [/\b(?:setTimeout|setInterval)\b/g, 'a timer', 'use the t of seek(t)'], [/\brequestAnimationFrame\b/g, 'requestAnimationFrame', 'TSVG calls seek(t) before every frame']];
+  const NOT_PURE = [[/\bMath\s*\.\s*random\b/g, 'Math.random()', 'use random(), it gives the same numbers every time'], [/\bDate\s*\.\s*now\b|\bnew\s+Date\b/g, 'the clock (Date)', 'use the t of seek(t)'], [/\bperformance\s*\.\s*now\b/g, 'performance.now()', 'use the t of seek(t)'], [/\b(?:setTimeout|setInterval)\b/g, 'a timer', 'use the t of seek(t)'], [/\b(?:requestAnimationFrame|setAnimationLoop)\b/g, 'its own frame loop', 'TSVG calls seek(t) before every frame'], [/\.\s*(?:getDelta|getElapsedTime)\b/g, 'a library clock', 'use the t of seek(t)']];
   function lintWeb(r, doc, at, errors, warnings) {
     const seen = new Set();
     for (const s of r.children.filter((c) => c.name === 'modules')) for (const l of s.children) {
@@ -1480,7 +1490,8 @@
     const noComments = el.text.replace(/\/\*[\s\S]*?\*\/|(^|[^:'"`\\])\/\/.*/g, (m) => m.replace(/[^\n]/g, ' '));
     const bare = noComments.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, (m) => ' '.repeat(m.length));
     for (const [re, what, instead] of NOT_PURE) for (const m of bare.matchAll(re)) warnings.push(line(m.index) + 'uses ' + what + ', so a frame can look different each time: ' + instead);
-    const ids = {}; (function walk(e) { for (const c of e.children) { if (SHAPES.has(c.name) && c.attrs.id) ids[c.attrs.id] = (ids[c.attrs.id] || 0) + 1; walk(c); } })(r);
+    const ids = {}; (function walk(e) { for (const c of e.children) { if ((SHAPES.has(c.name) || c.name === 'canvas') && c.attrs.id) ids[c.attrs.id] = (ids[c.attrs.id] || 0) + 1; walk(c); } })(r);
+    for (const m of noComments.matchAll(/\bfile\(\s*(['"])([^'"]+)\1\s*\)/g)) if (!doc.assets[m[2]]) errors.push(line(m.index) + 'file("' + m[2] + '"): no <asset> has that id' + hint(m[2], Object.keys(doc.assets)));
     for (const m of noComments.matchAll(/\bshape\(\s*(['"])([^'"]+)\1\s*\)/g)) {
       if (!ids[m[2]]) errors.push(line(m.index) + 'shape("' + m[2] + '"): no shape has that id' + hint(m[2], Object.keys(ids)));
       else if (ids[m[2]] > 1) warnings.push(line(m.index) + 'shape("' + m[2] + '"): ' + ids[m[2]] + ' shapes have that id, the script moves all of them');

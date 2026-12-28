@@ -157,7 +157,25 @@ ${code}
   await fails('shape("box").scal = 2', /has no "scal" \(did you mean "scale"\?\)/, 'unknown property');
   await fails('shape("box").when = 1', /cannot be set from a script/, 'fixed property');
   await fails('return { seek() { shape("box").x = NaN } }', /was set to NaN/, 'NaN');
-  await fails('return Promise.resolve()', /not a promise/, 'promise');
+  // await: nothing is drawn before the script is ready; a failure is reported by the next frame
+  const slow = await W.load(T.parse(x('const b = shape("box"); const v = await new Promise((r) => setTimeout(() => r(7), 20)); return { seek(t) { b.x = v + t; } }')));
+  const wait = slow.prepare(d, D, land); let early = ''; try { slow.frame(d, 1, D, land); } catch (e) { early = e.message; } ok(wait && /still loading/.test(early), 'web: await: no frame before it is ready');
+  await wait; eq([slow.prepare(d, D, land), slow.frame(d, 1, D, land).get('box').x], [null, 8], 'web: await: then it runs');
+  const old = slow.prepare(d, D, port); slow.prepare(d, D, land); await old; await slow.pending; eq(slow.frame(d, 2, D, land).get('box').x, 9, 'web: await: a layout change while waiting');
+  const late = async (code) => { const w = await W.load(T.parse(x(code))); await w.prepare(d, D, land); try { w.frame(d, 1, D, land); } catch (e) { return e.message; } return 'no error'; };
+  ok(/^line 7 <script>: gone/.test(await late('await 1;\nthrow new Error("gone");')), 'web: await: error line'); ok(/must return \{ seek/.test(await late('await 1; return 5')), 'web: await: wrong result');
+  let ended = 0; globalThis.__ended = () => ended++; const dis = await W.load(T.parse(x('return { seek() {}, dispose() { __ended(); } }'))); dis.frame(d, 0, D, land); dis.frame(d, 1, D, land); dis.frame(d, 0, D, port); dis.dispose(); eq(ended, 2, 'web: dispose() once per run');
+  // <canvas>: only in web mode, drawn where the document puts it
+  {
+    const cx = (root) => `<tsvg ${root}><assets><asset id="m" src="a/m.glb"/></assets><timeline><scene id="a" dur="1"><canvas id="c" x="10" y="20" w="300" h="200"/></scene></timeline><script><![CDATA[const c = shape('c').canvas; c.u = file('m'); return { seek(t) { c.t = t; } }]]></script></tsvg>`;
+    const cd = T.parse(cx('mode="web"')), made = []; eq(cd.assets.m.type, 'file', 'canvas: a model is a file, not a picture');
+    globalThis.document = { createElement: () => { const c = { getContext: () => null }; made.push(c); return c; } };
+    const w = await W.load(cd, { url: (p) => 'blob:' + p }); const seen = []; const ctx = new Proxy({ canvas: null, globalAlpha: 1, drawImage: (...a) => seen.push(a) }, { get: (c, k) => (k in c ? c[k] : () => {}), set: () => true, has: (c, k) => k in c });
+    T.renderFrame(ctx, cd, 0.5, T.defaults(cd), cd.layouts[0], {}, w); delete globalThis.document;
+    eq([made[0].width, made[0].height, made[0].t, made[0].u, seen[0].slice(1)], [300, 200, 0.5, 'blob:a/m.glb', [10, 20, 300, 200]], 'canvas: size, time, file(), place');
+    eq(T.parse(cx('')).scenes[0].nodes.length, 0, 'canvas: not in plain TSVG'); ok(T.validate(cx('')).warnings.some((m) => /<canvas>: only works in web mode/.test(m)), 'canvas: … with a warning');
+    eq(T.validate(cx('mode="web"')).warnings, [], 'canvas: known in web mode'); ok(/file\("mm"\): no <asset> has that id/.test(T.validate(cx('mode="web"').replace("file('m')", "file('mm')")).errors[0]), 'canvas: unknown file');
+  }
   let e1 = ''; try { await W.load(T.parse(x('', { src: 'data:text/javascript,throw 1' }))); } catch (e) { e1 = e.message; } ok(/^line 2 <module>: cannot load "m"/.test(e1), 'web: library that fails: got ' + e1);
   const lint = (code, o) => { const r = T.validate(x(code, o)); return r.errors.concat(r.warnings).join('\n'); };
   eq(lint(good), '', 'web: a good document has no messages');
