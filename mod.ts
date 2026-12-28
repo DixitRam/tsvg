@@ -91,7 +91,7 @@ export interface TSVGLibOptions { base?: string; libBase?: string; fetchText(url
 export interface TSVGFlat { xml: string; files: Record<string, string>; lineMap: number[]; errors: string[] }
 
 export interface TSVGCore {
-  /** Format version. */
+  /** Engine version: the same as the package version. */
   VERSION: string;
   /** Package version; `tsvg:<lib>` imports resolve to this release's libs on jsr.io. */
   PKG: string;
